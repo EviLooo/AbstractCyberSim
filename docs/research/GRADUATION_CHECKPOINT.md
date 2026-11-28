@@ -1,4 +1,31 @@
-# Current checkpoint: organization1.1 verified; calibration presets/demo ready, 6 October2026
+# Current checkpoint: simpler local operator interface verified, 15 October2026
+
+User requested a clean, understandable UI. Default run view now shows goal,
+progress, plain agent activity, map and replay. Raw evidence/diagnostics/counters,
+action internals, messages and manual controls are grouped under Advanced details.
+Fresh setup uses one independent programmed agent in the investigative profile;
+simple challenge/team/type/step controls precede collapsed full Advanced settings.
+Historical profiles, all research controls and data remain available. No simulation
+semantics or scientific success criteria changed. See UI_SIMPLIFICATION.md.
+
+Build and18 frontend projection tests pass. Actual browser/native acceptance:
+three challenge selections validate; fresh paused run then one tick,0 model calls;
+original user run0e58815000284f0eb2e1c6ce73ed9cf4 at tick15 retains its completion
+and receives readable summary; private view and keyboard disclosures checked;
+mobile overflow and map resize corrected/visually checked. Local detailed receipt
+.local/clean-ui-browser-20261015.json; portable examples/clean-ui-20261015.json.
+Prior selector failure remains .local/clean-ui-browser-20261015-initial.json.
+QA native worlds are separate and stopped; the user's completed run is unchanged.
+
+Service8787 PID35112 / exec32486 still serves .local/graduation-demo and rebuilt
+frontend assets. Open http://127.0.0.1:8787/?run=0e58815000284f0eb2e1c6ce73ed9cf4
+or refresh the existing page. These UI edits are local and not yet pushed.
+Qwen output qualification, scientific calibration/expert review and final study
+remain outstanding. No new model calls, scientific sweeps, push or merge occurred.
+
+---
+
+Previous checkpoint: organization1.1 verified; calibration presets/demo ready, 6 October2026
 
 7 October2026 publication preparation: user explicitly authorized committing and
 pushing the current updates on research-workbench; no merge to main requested.

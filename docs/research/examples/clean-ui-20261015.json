@@ -1,0 +1,60 @@
+{
+  "date": "2026-10-15",
+  "purpose": "operator UI software acceptance, not scientific evaluation",
+  "build": "npm run build --prefix frontend passed",
+  "projection_tests": {
+    "passed": 18,
+    "failed": 0,
+    "command": "node --experimental-strip-types --test frontend/tests/research-ui.test.mjs frontend/tests/overview.test.mjs"
+  },
+  "browser_native": {
+    "checks": [
+      "Fresh setup defaults to the investigative profile and one independent agent; technical settings are collapsed.",
+      "All three challenge selections retain valid targets, coupling and defender settings through the real validation API.",
+      "Create and Step controls use the actual native simulator: paused tick 0 to tick 1, no LLM calls.",
+      "The user\u2019s completed tick-15 run shows a plain result by default. Raw evidence, mission diagnostics and metrics are revealed only by Advanced details; keyboard closing works.",
+      "Switching to the private view replaces team success with agent-only information.",
+      "390px mobile layout has no page-level horizontal overflow.",
+      "No browser page errors."
+    ],
+    "newRun": "14e56584a6b5462a98f02ebc54e9ef6e",
+    "existingRun": "0e58815000284f0eb2e1c6ce73ed9cf4",
+    "modelCalls": 0,
+    "status": "passed",
+    "cleanupStatus": 200
+  },
+  "final_browser": {
+    "status": "passed",
+    "checks": [
+      "Final production assets render existing completed and private views.",
+      "Advanced settings retains the legacy and research profiles and their real configuration state.",
+      "New environment dialog opens and closes without creating another world.",
+      "Plain help opens and closes.",
+      "Mobile resize and Fit map work without page overflow.",
+      "No page errors."
+    ],
+    "nativeEpisodesStarted": 0,
+    "modelCalls": 0
+  },
+  "screenshots": [
+    "docs/screenshots/clean-ui-setup.jpg",
+    "docs/screenshots/clean-ui-completed.jpg",
+    "docs/screenshots/clean-ui-private.jpg"
+  ],
+  "source_sha256": {
+    "frontend/src/App.tsx": "112d4ce48520b8d54d865abd87462568392e0d1d89cd8441fd374b45c742b14a",
+    "frontend/src/SimpleSetup.tsx": "0fd8cfeab6cecfb945aa746a98ad2dd374af966544c00031257c290c7ab58360",
+    "frontend/src/RunOverview.tsx": "052e11003fe23b6e290aac21b17478b508fdd84d4b1788d255b435269bfac9fa",
+    "frontend/src/overviewProjection.ts": "f254b8ee462f53bd1698cb1ec057c5878c5901710d9cd6d6cdc06a9e2a91718d",
+    "frontend/src/Network.tsx": "abae44a49ec78cde947e1c1743d39308ad666d9da31947230355892ca0aa58ce",
+    "frontend/src/style.css": "d54890fe7a2cc08d0121631801fc7c5fdb74ac2585e33eda2bdef8de9008176c",
+    "frontend/tests/overview.test.mjs": "f72f00a446a69087fe5861a9c19334b429b50f0c95f51e96413742275519bcc5"
+  },
+  "limitations": [
+    "Historical scientific and live-Qwen gates remain unfinished.",
+    "No live model calls or scientific sweeps were run.",
+    "The existing user run was replayed without advancing it; fresh software-check worlds were used for Create/Step and stopped.",
+    "A prior locator timeout and its original receipt are retained locally; explicit accessible labels fixed the mismatch.",
+    "UI edits are local, not pushed as part of this task."
+  ]
+}
