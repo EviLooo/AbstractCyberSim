@@ -1,6 +1,7 @@
 """Local cognition providers. Scripted mode is explicitly not an LLM."""
 import hashlib
 import asyncio
+import copy
 import json
 import os
 import time
@@ -8,6 +9,9 @@ import httpx
 from pydantic import ValidationError
 from packages.contracts.models import ActionProposal
 from backend.app.settings import ROOT
+from backend.app.token_counting import (
+    count_requests, TokenCountingError, MODEL as COUNTED_MODEL, VERSION as COUNTER_VERSION,
+)
 
 
 class BudgetExceeded(RuntimeError):
@@ -25,6 +29,31 @@ class InvalidDecision(ValueError):
 
 class ContextExceeded(RuntimeError):
     pass
+
+
+def project_candidate_input(view):
+    """Copy model input, omitting only ActionProposal defaults in candidate lists.
+
+    Session remains explicit, including zero. Schema defaults reconstruct every
+    candidate; messages, history, suggestions and runtime canonical data stay
+    untouched. Audit data is NOT sent to the model or counted as model context.
+    """
+    projected = copy.deepcopy(view)
+    canonical = {}
+
+    def project(container, field, path):
+        if field not in container:
+            return
+        proposals = [ActionProposal.model_validate(p) for p in container[field]]
+        canonical[path] = [p.model_dump() for p in proposals]
+        container[field] = [dict(p.model_dump(exclude_defaults=True), session=p.session)
+                            for p in proposals]
+
+    project(projected, "eligible_candidates", "/eligible_candidates")
+    for index, report in enumerate(projected.get("delivered_reports", [])):
+        project(report.get("payload", {}), "candidates", f"/delivered_reports/{index}/payload/candidates")
+    audit = {"version": "candidate_defaults_v1", "canonical_candidates": canonical} if canonical else None
+    return projected, audit
 
 
 class Cognition:
@@ -46,24 +75,69 @@ class Cognition:
         if self.config.provider == "scripted":
             return fallback
         system = (ROOT / "prompts" / f"{role}.txt").read_text(encoding="utf-8")
+        view, projection = project_candidate_input(view)
         content = json.dumps(view, ensure_ascii=False, separators=(",", ":"))
+        wire_input = json.loads(content)
+        audit = {"candidate_projection": projection} if projection is not None else {}
         # Do not truncate into invalid JSON or silently erase observations.
         # Context overflow is explicit and the episode records the error.
         if len(content.encode()) > self.config.max_context_bytes:
             raise ContextExceeded("Private context exceeds configured byte limit; increase the limit or implement an evidence-preserving summarizer")
-        # One token per UTF-8 byte is a deliberately conservative reservation
-        # for common byte/subword local models. Calls are serial so reservations
-        # cannot race. Actual counts always settle the ledger.
+        # Legacy configurations retain the explicitly labelled byte reservation.
+        # Only the pinned local request shape can replace it with validated tokens.
         reserve = len((system + content).encode()) + len(json.dumps(schema).encode()) + self.config.max_output_tokens + 1024
+        request = {"model": self.config.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+            "format": schema, "stream": False, "think": False,
+            "options": {"temperature": self.config.temperature, "num_predict": self.config.max_output_tokens}}
+        context_policy = {"estimator": "legacy_utf8_bytes_plus_schema_output_and_template_headroom",
+            "counter_version": "legacy_utf8_v1",
+            "fallback_reason": "model/context not in pinned tokenizer scope",
+            "conservative_required_tokens": reserve, "output_headroom": self.config.max_output_tokens,
+            "template_headroom": 1024}
+        if self.config.ollama_num_ctx is not None:
+            context_policy["num_ctx"] = self.config.ollama_num_ctx
+            request["options"]["num_ctx"] = self.config.ollama_num_ctx
+            request.update(truncate=False, shift=False)
+            if self.config.model == COUNTED_MODEL:
+                try:
+                    counted = (await count_requests([request]))[0]
+                except (TokenCountingError, asyncio.CancelledError) as exc:
+                    with self.path.open("a", encoding="utf-8") as f:
+                        f.write(json.dumps({"role": role, "actor": actor, "input": wire_input, **audit,
+                            "request": request, "dispatched": False, "error_type": type(exc).__name__,
+                            "error": str(exc) or "Token counting cancelled before dispatch",
+                            "context_policy": {"estimator": "pinned_tokenizer_unavailable",
+                                               "counter_version": COUNTER_VERSION, "verification": "failed",
+                                               "num_ctx": self.config.ollama_num_ctx}}, ensure_ascii=False) + "\n")
+                    if isinstance(exc, asyncio.CancelledError):
+                        raise
+                    raise ContextExceeded("Validated token count unavailable; no provider request dispatched: " + str(exc)) from exc
+                reserve = counted["required_tokens"]
+                context_policy = {"num_ctx": self.config.ollama_num_ctx,
+                                  "estimator": "validated_native_qwen35", **counted}
+            if reserve > self.config.ollama_num_ctx:
+                with self.path.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"role": role, "actor": actor, "input": wire_input, **audit,
+                        "request": request, "context_policy": context_policy,
+                        "dispatched": False, "error_type": "ContextExceeded",
+                        "error": "Complete request exceeds configured context budget"}, ensure_ascii=False) + "\n")
+                raise ContextExceeded("Complete request exceeds configured context budget; no provider request dispatched")
         if self.used + reserve > self.config.max_team_tokens:
             raise BudgetExceeded("Insufficient remaining team budget to reserve this call")
         start = time.monotonic()
         think = False
-        record = {"role": role, "actor": actor, "model_requested": self.config.model, "prompt_hash": self.prompt_hashes[role], "input": view, "schema": schema, "reserved_tokens": reserve, "think": think}
+        record = {"role": role, "actor": actor, "model_requested": self.config.model, "prompt_hash": self.prompt_hashes[role], "input": wire_input, **audit, "schema": schema, "reserved_tokens": reserve, "think": think}
+        record.update(request=request, context_policy=context_policy, dispatched=True)
         self.calls += 1
         try:
             async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:
-                response = await client.post(os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/") + "/api/chat", json={"model": self.config.model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}], "format": schema, "stream": False, "think": think, "options": {"temperature": self.config.temperature, "num_predict": self.config.max_output_tokens}})
+                response = await client.post(os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/") + "/api/chat", json=request)
+                if (self.config.ollama_num_ctx is not None and response.status_code in (400, 413, 500)
+                        and "context" in response.text.lower()
+                        and any(word in response.text.lower() for word in ("exceed", "too long", "longer than", "full"))):
+                    record["context_rejection"] = response.text
+                    raise ContextExceeded("Ollama rejected the complete request context: " + response.text)
                 response.raise_for_status()
                 data = response.json()
             # Log actual response/usage before attempting to parse the decision.
@@ -138,6 +212,11 @@ class Cognition:
                 p = ActionProposal.model_validate(proposal).model_dump()
             except ValidationError as exc:
                 raise InvalidDecision('Invalid coordinator action') from exc
+            if (view.get("catalog") and p["action"] != "Sleep"
+                    and not p["source_host"]):
+                raise InvalidDecision(
+                    f"Coordinator task for {actor} is missing source_host; copy the complete "
+                    "candidate identity from that worker's delivered report")
             # Forward only references actually delivered to the coordinator.
             reports = view["delivered_reports"]
             evidence = list(dict.fromkeys(e for r in reports for e in r["evidence_ids"]))

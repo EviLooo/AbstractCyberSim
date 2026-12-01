@@ -229,7 +229,7 @@ class Run:
                     if label == "AttemptAccess" and proposal.get("method") == "credential_login":
                         available = available and proposal.get("token_ref") in memory.view.get("possessed_tokens", [])
                     if proposal.get("basis_evidence_ids"):
-                        visible = {r["evidence_id"] for r in memory.research_evidence} | set(memory.evidence_ids())
+                        visible = set(memory.citation_evidence_ids())
                         available = available and set(proposal["basis_evidence_ids"]) <= visible
                     if not available:
                         organization_rejections[actor] = {"proposal": proposal, "rejection": "Target/service evidence has not been delivered to this worker", "preconditions": {"private_evidence_available": False}}
