@@ -28,11 +28,13 @@ def source_fingerprint():
 
 
 class Run:
-    def __init__(self, config, store):
+    def __init__(self, config, store, *, run_id=None):
         config = config.model_copy(deep=True)
         self.config, self.store = config, store
         self.modules = compile_modules(config)
-        self.id = uuid.uuid4().hex
+        self.id = run_id or uuid.uuid4().hex
+        if run_id is not None and store.path(run_id).exists():
+            raise FileExistsError('Reserved supervised run ID already exists; evidence cannot be overwritten')
         self.lock = asyncio.Lock()
         self.pause_requested = False
         self.stop_requested = False
@@ -229,7 +231,7 @@ class Run:
                     if label == "AttemptAccess" and proposal.get("method") == "credential_login":
                         available = available and proposal.get("token_ref") in memory.view.get("possessed_tokens", [])
                     if proposal.get("basis_evidence_ids"):
-                        visible = {r["evidence_id"] for r in memory.research_evidence} | set(memory.evidence_ids())
+                        visible = set(memory.citation_evidence_ids())
                         available = available and set(proposal["basis_evidence_ids"]) <= visible
                     if not available:
                         organization_rejections[actor] = {"proposal": proposal, "rejection": "Target/service evidence has not been delivered to this worker", "preconditions": {"private_evidence_available": False}}

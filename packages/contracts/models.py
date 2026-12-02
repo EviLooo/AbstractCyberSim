@@ -141,6 +141,8 @@ class CognitionConfig(StrictModel):
     max_context_bytes: int = Field(default=24000, ge=4000, le=128000)
     max_team_tokens: int = Field(default=40000, ge=1000, le=10000000)
     timeout_seconds: int = Field(default=60, ge=1, le=300)
+    # Optional per-request Ollama policy; omitted preserves historical defaults.
+    ollama_num_ctx: int | None = Field(default=None, ge=1024, le=262144)
 
     @model_validator(mode="after")
     def require_model(self):

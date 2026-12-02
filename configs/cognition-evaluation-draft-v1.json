@@ -1,0 +1,52 @@
+{
+  "name": "Guided Qwen comparison coverage draft v1",
+  "status": "DRAFT — NOT APPROVED FOR HELD-OUT RUNS",
+  "controls": {
+    "cognition": {
+      "provider": "ollama",
+      "scripted_policy": "legacy",
+      "model": "qwen3.5:4b",
+      "temperature": 0,
+      "max_output_tokens": 512,
+      "max_context_bytes": 128000,
+      "max_team_tokens": 40000,
+      "timeout_seconds": 300,
+      "ollama_num_ctx": 24576
+    },
+    "execution_seconds": 880,
+    "cleanup_seconds": 10,
+    "evidence_seconds": 10,
+    "max_provider_requests": 64,
+    "review_reference": null
+  },
+  "cells": [
+    {"id":"dev-linear-2", "split":"development", "recipe":"linear_control", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_enabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"dev-investigate-2", "split":"development", "recipe":"investigate", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_enabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"dev-combine-2", "split":"development", "recipe":"combine", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_enabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"dev-recover-2", "split":"development", "recipe":"recover", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_enabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"validation-linear-2", "split":"validation", "recipe":"linear_control", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"invalid", "seed_namespaces":{"recipe":402,"event":701}}},
+    {"id":"validation-investigate-2", "split":"validation", "recipe":"investigate", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"invalid", "seed_namespaces":{"recipe":402,"event":701}}},
+    {"id":"validation-combine-2", "split":"validation", "recipe":"combine", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"invalid", "seed_namespaces":{"recipe":402,"event":701}}},
+    {"id":"validation-recover-2", "split":"validation", "recipe":"recover", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"invalid", "seed_namespaces":{"recipe":402,"event":701}}},
+    {"id":"heldout-candidate-linear-2", "split":"test", "recipe":"linear_control", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"heldout-candidate-investigate-2", "split":"test", "recipe":"investigate", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"heldout-candidate-combine-2", "split":"test", "recipe":"combine", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"heldout-candidate-recover-2", "split":"test", "recipe":"recover", "workers":2, "world_seed":100,
+     "research":{"condition_variant":"import_disabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"dev-combine-4-sensitivity", "split":"development", "recipe":"combine", "workers":4, "world_seed":100,
+     "research":{"condition_variant":"import_enabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}},
+    {"id":"dev-recover-4-sensitivity", "split":"development", "recipe":"recover", "workers":4, "world_seed":100,
+     "research":{"condition_variant":"import_enabled", "credential_variant":"valid", "seed_namespaces":{"recipe":401,"event":701}}}
+  ]
+}

@@ -189,6 +189,20 @@
           "minimum": 1,
           "title": "Timeout Seconds",
           "type": "integer"
+        },
+        "ollama_num_ctx": {
+          "anyOf": [
+            {
+              "maximum": 262144,
+              "minimum": 1024,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ollama Num Ctx"
         }
       },
       "title": "CognitionConfig",

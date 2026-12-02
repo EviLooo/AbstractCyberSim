@@ -299,6 +299,7 @@ export type MaxOutputTokens = number;
 export type MaxContextBytes = number;
 export type MaxTeamTokens = number;
 export type TimeoutSeconds = number;
+export type OllamaNumCtx = number | null;
 export type Mode1 = "per_worker" | "team_cap_one";
 export type Seed1 = number;
 export type MaxTicks = number;
@@ -446,6 +447,7 @@ export interface CognitionConfig {
   max_context_bytes?: MaxContextBytes;
   max_team_tokens?: MaxTeamTokens;
   timeout_seconds?: TimeoutSeconds;
+  ollama_num_ctx?: OllamaNumCtx;
 }
 export interface SearchSettings {
   risk_weight?: RiskWeight;

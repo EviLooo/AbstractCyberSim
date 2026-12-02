@@ -41,6 +41,8 @@ class PrivateMemory:
         self.fact_tracker = LocalStateTracker()
         self.research_evidence = []
         self.accepted_peer_evidence = set()
+        # Recipient-local provenance for projected source records, not inbox IDs.
+        self.peer_citation_records = {}
 
     def observe(self, delta, native_view, action=None):
         self.tick = delta["tick"]
@@ -126,19 +128,45 @@ class PrivateMemory:
                 self.research_evidence.append(record)
 
     def report(self, fragment, evidence_ids, origin, tick, evidence=None):
+        """Attribute hosts from per-record projections, never batch ID membership.
+
+        The caller passes engine-filtered data after authorized delivery. Bare
+        fragments retain legacy display facts but cannot fabricate citation
+        bindings. Replays do not refresh a source record's observation/receipt.
+        """
         for hostid, fields in fragment.items():
             host = self.reported_hosts.setdefault(hostid, {"fields": {}, "evidence_ids": [], "origins": [], "source": "verified_peer_report"})
             host["fields"] = merge_facts(host["fields"], fields)
-            host["evidence_ids"] = list(dict.fromkeys(host["evidence_ids"] + evidence_ids))
             host["origins"] = list(dict.fromkeys(host["origins"] + [origin]))
-            host["last_tick"] = tick
-        if self.temporal:
-            for item in evidence or []:
-                for hostid, fields in item["data"].items():
+        for item in evidence or []:
+            eid, observed = item.get("evidence_id"), item.get("tick")
+            if (not isinstance(eid, str) or eid not in evidence_ids
+                    or eid.split(":", 1)[0] != origin or item.get("actor", origin) != origin
+                    or type(observed) is not int or not 0 <= observed <= tick
+                    or eid in self.peer_citation_records):
+                continue
+            data = {hostid: fields for hostid, fields in item.get("data", {}).items()
+                    if hostid in fragment and isinstance(fields, dict) and fields}
+            if not data:
+                continue
+            self.peer_citation_records[eid] = {"origin": origin, "observed_tick": observed,
+                "received_tick": tick, "hosts": sorted(data)}
+            for hostid, fields in data.items():
+                host = self.reported_hosts[hostid]
+                host["evidence_ids"] = list(dict.fromkeys(host["evidence_ids"] + [eid]))
+                if self.temporal:
                     self._research_records(hostid, fields, item["evidence_id"], origin, item["tick"], tick, "verified_peer_report")
                     self.ledger.add(hostid, fields, item["evidence_id"], origin, item["tick"], tick, "verified_peer_report")
-                    self.reported_hosts[hostid]["last_tick"] = max(r["observed_tick"] for r in self.ledger.latest.values() if r["host"] == hostid and r["source"] == "verified_peer_report")
-                    self.reported_hosts[hostid]["received_tick"] = tick
+        for hostid in fragment:
+            host = self.reported_hosts[hostid]
+            records = [r for r in self.peer_citation_records.values() if hostid in r["hosts"]]
+            if records:
+                host["last_tick"] = max(r["observed_tick"] for r in records)
+                host["received_tick"] = max(r["received_tick"] for r in records)
+            else:
+                host.setdefault("last_tick", tick)
+                host.setdefault("received_tick", tick)
+        if self.temporal:
             for hostid in fragment:
                 current = [r for r in self.ledger.latest.values() if r["host"] == hostid and r["source"] == "verified_peer_report"]
                 fields = {}
@@ -192,3 +220,23 @@ class PrivateMemory:
     def evidence_ids(self):
         # Address-bearing observations are retained for verified forwarding.
         return [o["evidence_id"] for o in self.observations if any(isinstance(v, dict) and ("Interface" in v or "System info" in v or "Route clue" in v or "Research evidence" in v) for v in o["data"].values())][-16:]
+
+    def citation_evidence_ids(self):
+        """Sorted recipient-visible references; NOT forwarding or target proof.
+
+        Own delivered observations include their qualified research records.
+        Peer references require BOTH engine acceptance and a retained projected
+        source record after receipt; an inbox reference or accepted ID alone is
+        insufficient. Sessions, scan caches and possession are unaffected.
+
+        Existing gates enforce visibility of every supplied ID, not logical
+        entailment by every citation: mixed visible references remain permitted,
+        an empty optional list stays valid, and mechanical prerequisites still
+        apply separately. Per-host attribution is the source of host binding;
+        membership here never makes an unrelated record proof for that host.
+        """
+        own = {o["evidence_id"] for o in self.observations
+               if o.get("received_tick", o["tick"]) <= self.tick}
+        peer = {eid for eid, record in self.peer_citation_records.items()
+                if eid in self.accepted_peer_evidence and record["received_tick"] <= self.tick}
+        return sorted(own | peer)
