@@ -105,7 +105,7 @@ class KillOnCloseJob:
             self.handle = None
 
 
-def supervise(command, root, *, max_seconds=900, evidence_seconds=10, keep_awake=False):
+def supervise(command, root, *, max_seconds=900, evidence_seconds=10, keep_awake=False, cancel_check=None):
     """Child must wait for GO on stdin before creating any engine process.
 
     Parent terminates the whole job at max_seconds minus evidence_seconds.
@@ -138,6 +138,13 @@ def supervise(command, root, *, max_seconds=900, evidence_seconds=10, keep_awake
                 creationflags=subprocess.CREATE_NO_WINDOW, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
             record["pid"] = process.pid
             job.assign(process)
+            stop_reason = cancel_check() if cancel_check is not None else None
+            if stop_reason:
+                record.update(status='SUSPENDED_OR_INTERRUPTED',reason=str(stop_reason),model_failure_established=False)
+                job.terminate()
+                process.wait(timeout=3)
+                record['returncode']=process.returncode
+                return record
             # The worker has no permission to begin until job ownership is set.
             process.stdin.write(b"GO\n")
             process.stdin.flush()
@@ -152,6 +159,14 @@ def supervise(command, root, *, max_seconds=900, evidence_seconds=10, keep_awake
                 record.update(elapsed_including_suspend_seconds=elapsed,
                     awake_elapsed_seconds=awake_elapsed, estimated_suspended_seconds=suspended,
                     largest_observation_gap_seconds=max(gap, record.get("largest_observation_gap_seconds", 0)))
+                stop_reason = cancel_check() if cancel_check is not None else None
+                if stop_reason:
+                    record.update(status="SUSPENDED_OR_INTERRUPTED", reason=str(stop_reason),
+                                  model_failure_established=False)
+                    job.terminate()
+                    process.wait(timeout=3)
+                    record['returncode'] = process.returncode
+                    break
                 # Inspect clocks BEFORE accepting child exit: a child can finish
                 # just after resume, which must not turn interruption into success.
                 if suspended > 2 or gap > 10:

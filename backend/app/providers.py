@@ -57,6 +57,9 @@ def project_candidate_input(view):
 
 
 class Cognition:
+    def before_dispatch(self, record):
+        """Optional durable accounting hook; default behavior remains unchanged."""
+
     def __init__(self, config, transcript_path):
         self.config = config
         self.path = transcript_path
@@ -129,6 +132,7 @@ class Cognition:
         think = False
         record = {"role": role, "actor": actor, "model_requested": self.config.model, "prompt_hash": self.prompt_hashes[role], "input": wire_input, **audit, "schema": schema, "reserved_tokens": reserve, "think": think}
         record.update(request=request, context_policy=context_policy, dispatched=True)
+        self.before_dispatch(record)
         self.calls += 1
         try:
             async with httpx.AsyncClient(timeout=self.config.timeout_seconds) as client:

@@ -107,7 +107,10 @@ def compare_research(selected):
     eligible, excluded, groups = [], [], {}
     for meta in selected:
         reason = None
-        if not meta.get('freeze_id') or meta.get('freeze_purpose')!='proposed_study' or meta.get('feasibility_status')!='native_witness_validated':
+        from backend.app.development_calibration import development_result
+        if development_result(meta):
+            reason = 'DEVELOPMENT calibration is not an eligible final-study observation'
+        elif not meta.get('freeze_id') or meta.get('freeze_purpose')!='proposed_study' or meta.get('feasibility_status')!='native_witness_validated':
             reason = 'Requires a frozen proposed study and validated native world; software checks are not study results'
         elif meta['status']!='completed' or meta['manual_intervention'] or meta['purpose']!='evaluation':
             reason = 'Requires terminal non-intervened evaluation; technical/interrupted episodes are separate'

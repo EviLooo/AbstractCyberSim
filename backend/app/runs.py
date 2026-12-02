@@ -28,11 +28,13 @@ def source_fingerprint():
 
 
 class Run:
-    def __init__(self, config, store):
+    def __init__(self, config, store, *, run_id=None):
         config = config.model_copy(deep=True)
         self.config, self.store = config, store
         self.modules = compile_modules(config)
-        self.id = uuid.uuid4().hex
+        self.id = run_id or uuid.uuid4().hex
+        if run_id is not None and store.path(run_id).exists():
+            raise FileExistsError('Reserved supervised run ID already exists; evidence cannot be overwritten')
         self.lock = asyncio.Lock()
         self.pause_requested = False
         self.stop_requested = False
