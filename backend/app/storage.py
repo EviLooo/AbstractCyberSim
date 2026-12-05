@@ -56,8 +56,50 @@ class Store:
             rows = db.execute("SELECT metadata FROM runs ORDER BY rowid DESC").fetchall()
         return [json.loads(r[0]) for r in rows]
 
+    def run_trash_path(self, run_id):
+        return self.root / "trash" / "runs" / self.path(run_id).name
+
+    def check_run_removal(self, run_id):
+        metadata = self.get(run_id)
+        if metadata.get("batch_id") or metadata.get("freeze_id"):
+            raise ValueError("This run is part of an experiment or frozen study")
+        for path in (self.root / "studies").glob("*/freeze.json"):
+            study = json.loads(path.read_text(encoding="utf-8"))
+            if any(world.get("source_run_id") == run_id for world in study.get("worlds", [])):
+                raise ValueError("This run supplies evidence for a frozen study")
+        return metadata
+
+    def _run_locations(self, run_id):
+        directory = self.path(run_id)
+        destination = self.run_trash_path(run_id)
+        root = self.root.resolve()
+        for path in (directory, destination):
+            if path.resolve() != root.joinpath(*path.relative_to(self.root).parts):
+                raise ValueError("Run storage points outside its expected location")
+        return directory, destination
+
+    def move_run_to_trash(self, run_id):
+        directory, destination = self._run_locations(run_id)
+        if destination.exists():
+            raise ValueError("A local trash folder already exists for this run")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if directory.is_dir():
+            directory.rename(destination)
+        try:
+            with self.connect() as db:
+                db.execute("DELETE FROM runs WHERE id=?", (run_id,))
+        except Exception:
+            if destination.is_dir():
+                destination.rename(directory)
+            raise
+
     def recover(self):
         for m in self.list():
+            directory = self.path(m["id"])
+            trashed = self.run_trash_path(m["id"])
+            if not directory.exists() and trashed.is_dir():
+                directory, trashed = self._run_locations(m["id"])
+                trashed.rename(directory)
             if m["status"] not in ["completed", "stopped", "errored", "interrupted"]:
                 self.interrupt(m['id'], 'service_restart')
 

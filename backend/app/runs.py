@@ -375,5 +375,21 @@ class RunManager:
             raise ValueError("Saved run supports replay only; create a fresh run to control the engine")
         return self.live[run_id]
 
+    async def delete(self, run_id):
+        metadata = self.store.check_run_removal(run_id)
+        run = self.live.get(run_id)
+        if metadata["status"] not in TERMINAL:
+            if metadata["status"] not in {"ready", "paused"} or run is None or run.lock.locked():
+                raise ValueError("Pause or stop this environment before deleting it")
+            await run.stop()
+        if run and run.lock.locked():
+            raise ValueError("This environment is still closing. Try again in a moment.")
+        self.store.check_run_removal(run_id)
+        try:
+            self.store.move_run_to_trash(run_id)
+        except OSError as exc:
+            raise RuntimeError("The saved environment could not be moved to local trash") from exc
+        self.live.pop(run_id, None)
+
     async def close(self):
         await asyncio.gather(*(r.stop() for r in self.live.values()), return_exceptions=True)

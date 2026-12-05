@@ -129,7 +129,7 @@ class SearchSettings(StrictModel):
 
 
 class CognitionConfig(StrictModel):
-    provider: Literal["scripted", "ollama"] = "scripted"
+    provider: Literal["scripted", "ollama", "openai"] = "scripted"
     scripted_policy: Literal["legacy", "local_rules", "local_replan", "local_search", "fixed_workflow", "evidence_controller", "observed_planner"] = "legacy"
     search: SearchSettings = Field(default_factory=SearchSettings)
     action_retry_limit: int = Field(default=2, ge=1, le=20)
@@ -148,6 +148,8 @@ class CognitionConfig(StrictModel):
             raise ValueError("Select a scripted policy only with the scripted provider")
         if self.provider == "ollama" and not self.model.strip():
             raise ValueError("Choose an installed Ollama model before creating a run")
+        if self.provider == "openai" and not self.model.strip():
+            raise ValueError("Enter an OpenAI model name before creating a run")
         return self
 
 

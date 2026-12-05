@@ -2,6 +2,10 @@
 
 Local workbench for studying how offensive cyber agent organizations behave in CybORG. The application provides network and team visualization, private-agent inspection, tick controls, message transport, saved replay, configuration, and an experiment planner.
 
+The [Experiment planner guide](docs/research/EXPERIMENT_PLANNER.md) covers named
+tests, shared environment settings, configurable organization variants, paired
+random seeds, parallel execution, and the report's comparison metrics.
+
 The full approved graduation software scope is implemented and qualified through
 R7. The42-item final audit is saved in docs/research/FINAL_ACCEPTANCE_AUDIT.md. The
 [approved scope](docs/research/APPROVED_SCOPE.md),

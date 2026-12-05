@@ -33,6 +33,8 @@ def metrics(frames, cognition, horizon=None, termination_reason=None):
     if frames[-1].get('engine_profile') == 'enterprise_cc4_research':
         from backend.app.research_metrics import reduce_research
         result.update(reduce_research(frames, horizon, termination_reason))
+    from backend.app.benchmarks import action_sequence
+    result['action_sequence'] = action_sequence(frames)
     return result
 
 

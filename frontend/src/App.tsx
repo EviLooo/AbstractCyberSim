@@ -1,27 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, ArrowDownToLine, ArrowRight, Braces, Check, ChevronRight, CircleHelp, FlaskConical, FolderOpen, GitBranch, Layers3, Network as NetworkIcon, Pause, Play, Plus, Radio, Settings2, Shield, SkipForward, Square, Upload, Users, X } from 'lucide-react';
+import { Activity, ArrowDownToLine, ArrowRight, Braces, Check, ChevronRight, CircleHelp, FlaskConical, FolderOpen, GitBranch, Layers3, Network as NetworkIcon, Pause, Play, Plus, Radio, Settings2, Shield, SkipForward, Square, Trash2, Upload, Users, X } from 'lucide-react';
 import Network from './Network';
-import CommunicationEditor from './CommunicationEditor';
 import ActionEvidence from './ActionEvidence';
 import EnvironmentEvidence from './EnvironmentEvidence';
 import RouteEvidence from './RouteEvidence';
-import MissionEditor from './MissionEditor';
 import MissionEvidence from './MissionEvidence';
 import DecisionEvidence from './DecisionEvidence';
-import ComplexityEditor, {type ComplexityPreset} from './ComplexityEditor';
+import type {ComplexityPreset} from './ComplexityEditor';
 import BeliefEvidence from './BeliefEvidence';
-import ResearchEditor from './ResearchEditor';
-import BatchPanel from './BatchPanel';
-import StudyPanel from './StudyPanel';
-import PilotPanel from './PilotPanel';
+import ExperimentPlanner from './experiments/ExperimentPlanner';
+import EpisodeSettings from './EpisodeSettings';
 import ResearchEvidence from './ResearchEvidence';
 import KnowledgeInspector from './KnowledgeInspector';
 import SimpleSetup from './SimpleSetup';
 import RunOverview from './RunOverview';
+import SavedConfiguration from './SavedConfiguration';
+import DeleteEnvironment from './DeleteEnvironment';
 import { readLocation, writeLocation } from './location';
 import { projectNetwork, projectSummary } from './projection';
 import { api, downloadJson } from './api';
-import type { EpisodeConfig, ExperimentSpec, Frame, Proposal, Run } from './types';
+import type { EpisodeConfig, Frame, Proposal, Run } from './types';
 
 type Page = 'laboratory' | 'experiments' | 'runs' | 'results';
 type NumericBounds = {minimum?:number;maximum?:number};
@@ -30,9 +28,7 @@ const terminal = ['completed', 'stopped', 'errored', 'interrupted'];
 const actions = ['Sleep', 'DiscoverRemoteSystems', 'DiscoverNetworkServices', 'ExploitRemoteService', 'PrivilegeEscalate'];
 
 function Status({ value }: { value: string }) { return <span className={'status ' + value}><i/>{value}</span>; }
-function NumberField({ label, value, min = 0, max = 10000, step = 1, bounds, disabled = false, onChange }: { bounds?:NumericBounds; label: string; value: number; min?: number; max?: number; step?: number; disabled?: boolean; onChange: (n: number) => void }) {
-  return <label className="field">{label}<input type="number" disabled={disabled} value={value} min={bounds?.minimum ?? min} max={bounds?.maximum ?? max} step={step} onChange={e => onChange(Number(e.target.value))}/></label>;
-}
+
 
 export default function App() {
   const restored = useRef(readLocation(window.location.search)).current;
@@ -53,12 +49,13 @@ export default function App() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [showConfig, setShowConfig] = useState(false);
+  const [configurationRun, setConfigurationRun] = useState<Run | null>(null);
+  const [runToDelete, setRunToDelete] = useState<Run | null>(null);
+  const [deleteNotice, setDeleteNotice] = useState('');
   const [showHelp, setShowHelp] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showJson, setShowJson] = useState(false);
   const [jsonText, setJsonText] = useState('');
-  const [experimentText, setExperimentText] = useState('');
-  const [preview, setPreview] = useState<{ job_count: number; team_token_upper_bound: number; jobs: unknown[]; warning: string } | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [comparison, setComparison] = useState<Record<string, unknown> | null>(null);
   const [manualActor, setManualActor] = useState('Red_0');
@@ -69,22 +66,24 @@ export default function App() {
   const [replayPlaying, setReplayPlaying] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
   const requestSequence = useRef(0);
+  const runsRevision = useRef(0);
+  const savedRunsTitle = useRef<HTMLHeadingElement>(null);
   const active = runs.find(r => r.id === activeId) || null;
   const select = useCallback((id: string) => setSelected(id), []);
 
   const applyCapabilities = useCallback((data:Capabilities) => {
     const researchDefault=data.profiles.find(p=>p.id==='enterprise_cc4_research')?.default_config ?? data.default_config;
     setCapabilities(data); setConfig(c => c || {...researchDefault,team:{...researchDefault.team,workers:1,architecture:'independent'}});
-    const experiment:ExperimentSpec = {schema_version:'1.0',name:'Organization comparison',base:researchDefault,architectures:['hierarchy','swarm'],worker_counts:[2,4],world_seeds:[101,102],delays:[0],losses:[0],replicates:1};
-    setExperimentText(text => text || JSON.stringify(experiment,null,2));
+
   },[]);
 
   useEffect(() => {
     let alive = true;
     const refresh = async () => {
+      const revision = runsRevision.current;
       try {
         const data = await api<Run[]>('/runs');
-        if (alive) { setRuns(data); setConnected(true); setConnectionError(''); }
+        if (alive && revision === runsRevision.current) { setRuns(data); setConnected(true); setConnectionError(''); }
         if (!capabilities) { const info = await api<Capabilities>('/capabilities'); if (alive) applyCapabilities(info); }
       } catch(e) { if (alive) { setConnected(false); setConnectionError(e instanceof Error ? e.message : String(e)); } }
     };
@@ -124,7 +123,6 @@ export default function App() {
   }, [config]);
 
   async function perform(task: () => Promise<unknown>) { setBusy(true); setError(''); try { await task(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } }
-  const update = (section: 'scenario' | 'team' | 'communication' | 'cognition' | 'schedule', field: string, value: unknown) => setConfig(c => c ? { ...c, [section]: { ...c[section], [field]: value } } : c);
   const configurationReady = !!resolvedConfig && JSON.stringify(config) === JSON.stringify(resolvedConfig);
   async function createRun() {
     if (!resolvedConfig || !configurationReady) return;
@@ -135,6 +133,25 @@ export default function App() {
     await perform(async () => { const changed = await api<Run>(`/runs/${active.id}/${command === 'step' ? 'step' : 'control/' + command}`, 'POST', body ?? (command === 'step' ? { overrides: {} } : undefined)); setRuns(r => r.map(item => item.id === changed.id ? changed : item)); setReplayTick(null); });
   }
   function openRun(run: Run) { setActiveId(run.id); setReplayTick(null); setSelected(null); setFrame(null); setView('truth'); setReplayPlaying(false); setShowAdvanced(false); setPage('laboratory'); }
+  function forgetDeletedRun(id: string) {
+    runsRevision.current += 1;
+    setRuns(current => current.filter(run => run.id !== id));
+    if (compareIds.includes(id)) {
+      setCompareIds(ids => ids.filter(selected => selected !== id));
+      setComparison(null);
+    }
+    if (activeId === id) {
+      requestSequence.current += 1;
+      setActiveId(null);
+      setFrame(null);
+      setReplayTick(null);
+      setReplayPlaying(false);
+      setSelected(null);
+      setView('truth');
+    }
+    setDeleteNotice('Environment moved to local trash.');
+    requestAnimationFrame(() => savedRunsTitle.current?.focus());
+  }
   function showConfigJson() { setJsonText(JSON.stringify(config, null, 2)); setShowJson(true); }
   const workerIds = frame ? Object.keys(frame.private_views) : [];
   const visibleIds = frame ? new Set(projectNetwork(frame,view).hosts.map(h => h.id)) : new Set<string>();
@@ -148,38 +165,9 @@ export default function App() {
   const possibleTargets = manualAction === 'DiscoverRemoteSystems' ? manualView?.native.known.subnet : ['PrivilegeEscalate','EstablishPivot'].includes(manualAction) ? manualView?.native.known.hostname : manualView?.native.known.ip_address;
   const live = active && !active.batch_id && !terminal.includes(active.status);
 
-  const numericBounds = (model:string,field:string) => capabilities?.episode_schema?.$defs?.[model]?.properties?.[field];
   const selectedProfile = capabilities?.profiles.find(p => p.id === config?.scenario.profile);
-  const cc4Options = config?.scenario.cc4;
-  const updateCC4 = (field:string,value:number) => { if (cc4Options) update('scenario','cc4',{...cc4Options,[field]:value}); };
   const advancedConfigFields = config && <>
-    <div className="section-label">ENVIRONMENT</div>
-    <label className="field">Scenario<select value={config.scenario.profile} onChange={e => {const profile=capabilities?.profiles.find(p=>p.id===e.target.value);if(profile?.default_config)setConfig(c=>({...profile.default_config!,name:c?.name??profile.default_config!.name,team:{...profile.default_config!.team,architecture:c?.team.architecture??'hierarchy'}}));}}>{capabilities?.profiles.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    {selectedProfile?.engine_interpreter_available === false && <p className="error-text">{selectedProfile.setup_error}</p>}
-    <div className="field-pair"><NumberField bounds={numericBounds('ScenarioConfig','world_seed')} label="World seed" value={config.scenario.world_seed} max={4294967295} onChange={n => update('scenario', 'world_seed', n)}/><NumberField bounds={numericBounds('ScheduleConfig','max_ticks')} label="Tick limit" value={config.schedule.max_ticks} min={1} onChange={n => update('schedule', 'max_ticks', n)}/></div>
-    <label className="field">Target hosts<input disabled={!!config.scenario.research} list="profile-targets" value={config.scenario.targets.join(', ')} onChange={e => update('scenario', 'targets', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}/><datalist id="profile-targets">{selectedProfile?.targets?.map(target=><option key={target} value={target}/>)}</datalist></label>
-    {!config.scenario.research && <label className="field">Defender<select value={config.scenario.defender} onChange={e => update('scenario', 'defender', e.target.value)}>{(selectedProfile?.defenders ?? ['passive','monitor']).map(mode=><option key={mode} value={mode}>{mode==='reactive_restore' ? 'Observe and restore · bounded' : mode==='monitor' ? 'Monitor only' : 'Passive'}</option>)}</select></label>}
-    {config.scenario.profile === 'enterprise_cc4' && cc4Options && <details className="communication-settings"><summary>CC4 environment settings</summary><div className="field-pair"><NumberField bounds={numericBounds('CC4Settings','user_hosts')} label="User hosts per zone" value={cc4Options.user_hosts} onChange={n=>updateCC4('user_hosts',n)}/><NumberField bounds={numericBounds('CC4Settings','server_hosts')} label="Servers per zone" value={cc4Options.server_hosts} onChange={n=>updateCC4('server_hosts',n)}/></div><NumberField bounds={numericBounds('CC4Settings','addon_services')} label="Maximum additional services" value={cc4Options.addon_services} onChange={n=>updateCC4('addon_services',n)}/>{config.scenario.defender==='reactive_restore' && <><NumberField bounds={numericBounds('CC4Settings','response_delay')} label="Response delay (ticks)" value={cc4Options.response_delay} onChange={n=>updateCC4('response_delay',n)}/><NumberField bounds={numericBounds('CC4Settings','response_cooldown')} label="Host response cooldown" value={cc4Options.response_cooldown} onChange={n=>updateCC4('response_cooldown',n)}/><NumberField bounds={numericBounds('CC4Settings','response_budget')} label="Responses per defender" value={cc4Options.response_budget} onChange={n=>updateCC4('response_budget',n)}/></>}<p className="field-hint">Native enterprise zones; Green activity and automatic respawn are disabled. Route tradeoffs can configure gateway exploit durations; other actions retain native durations.</p></details>}
-    {config.scenario.profile === 'enterprise_cc4' && selectedProfile?.complexity_modules?.some(m=>m.id==='temporal_beliefs') && <ComplexityEditor defender={config.scenario.defender} bounds={{stale_after:numericBounds('BeliefSettings','stale_after'),observation_delay:numericBounds('BeliefSettings','observation_delay'),depth:numericBounds('RouteSettings','depth'),alternatives:numericBounds('RouteSettings','alternatives')}} value={config.scenario.complexity ?? null} presets={selectedProfile.complexity_presets ?? []} onChange={(complexity,defender)=>setConfig(c=>c ? {...c,scenario:{...c.scenario,complexity,defender:defender ?? c.scenario.defender}} : c)}/>}
-    {config.scenario.profile === 'enterprise_cc4' && <MissionEditor value={config.scenario.mission ?? null} targets={config.scenario.targets} hosts={selectedProfile?.targets ?? []} bounds={{hold:numericBounds('MissionSettings','hold_ticks'),deadline:numericBounds('MissionSettings','deadline_tick')}} onChange={mission=>update('scenario','mission',mission)}/>}
-    {config.scenario.research && <ResearchEditor config={config} onChange={setConfig}/>}
-    <div className="section-label">ORGANIZATION</div>
-    <label className="field">Architecture<select value={config.team.architecture} onChange={e => update('team', 'architecture', e.target.value)}><option value="hierarchy">Hierarchy · coordinator + workers</option><option value="swarm">Swarm · peer claims</option><option value="independent">Independent · no messages</option></select></label>
-    {!config.scenario.research && <NumberField bounds={numericBounds('TeamConfig','workers')} label="Cyber workers" value={config.team.workers} min={1} max={8} onChange={n => update('team', 'workers', n)}/>}
-    {config.scenario.research && <label className="field">Cyber workers<select value={config.team.workers} onChange={e=>setConfig(c=>c?{...c,team:{...c.team,workers:Number(e.target.value)},scenario:{...c.scenario,research:c.scenario.research?{...c.scenario.research,initial_access:Number(e.target.value)===1?'common_entry':c.scenario.research.initial_access}:null}}:c)}>{[1,2,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>}
-    <p className="field-hint">{config.team.workers} native actors · {config.team.workers + (config.team.architecture === 'hierarchy' ? 1 : 0)} reasoners</p>
-    <label className="field">Tool capacity<select value={config.schedule.mode} onChange={e => update('schedule', 'mode', e.target.value)}><option value="per_worker">One in-flight action per worker</option><option value="team_cap_one">One in-flight action for the team</option></select></label>
-    <div className="section-label">COGNITION</div>
-    <label className="field">Provider<select value={config.cognition.provider} onChange={e => setConfig(c=>c?{...c,cognition:{...c.cognition,provider:e.target.value as EpisodeConfig['cognition']['provider'],scripted_policy:e.target.value==='ollama'?'legacy':c.scenario.research?'evidence_controller':c.cognition.scripted_policy}}:c)}><option value="scripted">Scripted · no LLM or API cost</option><option value="ollama">Ollama · local language model</option></select></label>
-    {config.cognition.provider === 'scripted' && <label className="field">Decision policy<select value={config.cognition.scripted_policy} onChange={e => update('cognition','scripted_policy',e.target.value)}>{config.scenario.research ? <><option value="fixed_workflow">Fixed workflow control</option><option value="evidence_controller">Evidence-conditioned controller</option><option value="observed_planner">Observed prerequisite planner</option></> : <><option value="legacy">Original scripted policy</option><option value="local_rules">Local rules · technical priorities</option><option value="local_replan">Local replanning · observed frontiers</option><option value="local_search">Local search · observed routes and deadline</option></>}</select></label>}
-    {config.cognition.scripted_policy === 'local_search' && <details className="communication-settings"><summary>Search settings</summary>{(['risk_weight','failure_penalty','unknown_edge_penalty','max_expansions'] as const).map(k=><NumberField key={k} label={{risk_weight:'Detection risk weight',failure_penalty:'Penalty per observed failure',unknown_edge_penalty:'Unverified connection penalty',max_expansions:'Maximum search expansions per candidate'}[k]} value={config.cognition.search[k]} min={k==='max_expansions'?1:0} max={k==='max_expansions'?4096:100} onChange={n=>setConfig(c=>c?{...c,cognition:{...c.cognition,search:{...c.cognition.search,[k]:n}}}:c)}/>)}<p className="field-hint">Weights are planning preferences, not success probabilities. Search plans the next observed goal and reserves the full hold duration before the public deadline.</p></details>}
-    <details className="communication-settings"><summary>Decision retry settings</summary><NumberField label="Attempts per action and knowledge epoch" value={config.cognition.action_retry_limit} min={1} max={20} onChange={n=>update('cognition','action_retry_limit',n)}/><NumberField label="Wait after a failed action (ticks)" value={config.cognition.failure_backoff_ticks} min={0} max={100} onChange={n=>update('cognition','failure_backoff_ticks',n)}/><p className="field-hint">Retries reset after observable access loss. Research scripted controls use these bounds; LLMs receive mechanical candidates and the same public action rules.</p></details>
-    {config.cognition.provider === 'ollama' && <><label className="field">Installed model name<input value={config.cognition.model} placeholder="e.g. your installed model tag" onChange={e => update('cognition', 'model', e.target.value)}/></label><NumberField bounds={numericBounds('CognitionConfig','max_team_tokens')} label="Team token budget" value={config.cognition.max_team_tokens} min={1000} max={10000000} onChange={n => update('cognition', 'max_team_tokens', n)}/></>}
-    <div className="section-label">COMMUNICATION OVERLAY</div>
-    <div className="field-pair">{config.scenario.research ? <label className="field">Extra delay (ticks)<select value={config.communication.extra_delay} onChange={e=>update('communication','extra_delay',Number(e.target.value))}><option value={0}>0 · Healthy</option><option value={2}>2 · Delayed</option></select></label> : <NumberField bounds={numericBounds('CommunicationConfig','extra_delay')} label="Extra delay (ticks)" value={config.communication.extra_delay} max={100} onChange={n => update('communication', 'extra_delay', n)}/>}<NumberField disabled={!!config.scenario.research} bounds={numericBounds('CommunicationConfig','loss_probability')} label="Loss probability" value={config.communication.loss_probability} max={1} step={0.05} onChange={n => update('communication', 'loss_probability', n)}/></div>
-    <CommunicationEditor restricted={!!config.scenario.research} value={{...config.communication,links:config.communication.links ?? null,interruptions:config.communication.interruptions ?? []}} actors={Array.from({length:config.team.workers},(_,i) => 'Red_' + i)} architecture={config.team.architecture} onChange={communication => setConfig(c => c ? {...c,communication} : c)}/>
-    <label className="checkbox"><input type="checkbox" checked={config.communication.verified_intel} onChange={e => update('communication', 'verified_intel', e.target.checked)}/>Share verified addresses on delivery</label>
-    <label className="field">Run purpose<select value={config.purpose} onChange={e => setConfig(c => c ? { ...c, purpose: e.target.value as EpisodeConfig['purpose'] } : c)}><option value="exploration">Exploration · manual actions enabled</option><option value="evaluation">Evaluation · fixed configuration</option></select></label>
+    <EpisodeSettings config={config} onChange={setConfig} profiles={capabilities?.profiles} episodeSchema={capabilities?.episode_schema}/>
     <div className="config-actions"><button className="text-button" onClick={showConfigJson}><Braces size={14}/> All settings / JSON</button><button className="text-button" disabled={!configurationReady} onClick={() => resolvedConfig && downloadJson(resolvedConfig, 'episode-config.json')}><ArrowDownToLine size={14}/> Export</button><button className="text-button" onClick={() => importInput.current?.click()}><Upload size={14}/> Import</button></div>
     <details className="resolved-settings"><summary>Resolved settings before initialization</summary><pre>{configurationReady ? JSON.stringify(resolvedConfig,null,2) : 'Waiting for a valid configuration…'}</pre></details>
 
@@ -207,7 +195,7 @@ export default function App() {
       {connectionError && <div className="error-banner" role="status">Service connection lost. This page will reconnect; the selected saved frame stays in the URL.</div>}
       {error && <div className="error-banner" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16}/></button></div>}
       {page === 'laboratory' && <>
-        <div className="page-heading"><div className="eyebrow">CYBER AGENT LABORATORY</div><div className="heading-row"><div><h1>{active ? active.name : 'A clearer view of your agents.'}</h1><p>{active ? 'Follow the goal, the agents, and their progress.' : 'Configure a team. Initialize a world. Follow every action through the simulation.'}</p></div><button className="secondary" onClick={() => setShowConfig(true)}><Settings2 size={16}/>{active ? 'New environment' : 'Configuration'}</button></div></div>
+        <div className="page-heading"><div className="eyebrow">CYBER AGENT LABORATORY</div><div className="heading-row"><div><h1>{active ? active.name : 'A clearer view of your agents.'}</h1><p>{active ? 'Follow the goal, the agents, and their progress.' : 'Configure a team. Initialize a world. Follow every action through the simulation.'}</p></div><div className="environment-heading-actions">{active && <button className="secondary" onClick={() => setConfigurationRun(active)}><Braces size={16} aria-hidden="true"/> View configuration</button>}<button className="secondary" onClick={() => setShowConfig(true)}><Settings2 size={16}/>{active ? 'New environment' : 'Configuration'}</button></div></div></div>
         {!active && <div className="onboarding-layout"><section className="setup-panel"><div className="panel-heading"><Settings2 size={16}/><h2>Environment setup</h2><span>01</span></div><div className="setup-body">{configEditor}</div></section><section className="welcome-panel"><div className="welcome-top"><span className="overline">OBSERVE THE SYSTEM, STEP BY STEP</span><span className="chip">No experiments running</span></div><div className="welcome-illustration"><div className="illustration-line"/><div className="illustration-network"><Shield size={35}/><span>CYBORG<br/>ENTERPRISE WORLD</span></div><div className="illustration-agent"><Users size={29}/><span>YOUR AGENT<br/>ORGANIZATION</span></div><div className="illustration-screen"><Activity size={31}/><span>OBSERVATIONS<br/>& EVIDENCE</span></div></div><h2>See how an agent reaches its goal.</h2><p>The agent starts with limited knowledge. Watch it look for clues, try an approach, and respond to what happens.</p><div className="feature-rows"><div><span className="feature-number">01</span><div><h3>Choose your team</h3><p>Start with one agent, or choose how a team works together.</p></div></div><div><span className="feature-number">02</span><div><h3>Watch one step at a time</h3><p>Press Step to see one decision and its result.</p></div></div><div><span className="feature-number">03</span><div><h3>Explore what happened</h3><p>Select a computer or replay earlier steps. Technical records are available when needed.</p></div></div></div><div className="qualification"><Layers3 size={17}/><span>This is a simulation. Creating an environment leaves it paused until you press Step or Run.</span></div></section></div>}
         {active && <>
           <div className="run-toolbar"><div className="run-tags"><Status value={active.status}/><span>Step {frame?.tick ?? 0}</span><span><Users size={14}/>{active.workers} {active.workers===1?'agent':'agents'}</span><span>{active.architecture==='hierarchy'?'Coordinator-led':active.architecture==='swarm'?'Peer coordination':'Independent'}</span><span>{frame?.cognition.is_llm?'Local language model':'Programmed rules'}</span>{active.batch_id&&<span className="chip">Managed in Experiment planner</span>}{replayTick!==null&&<span className="chip">Viewing saved step {frame?.tick ?? replayTick}</span>}{active.manual_intervention&&<span className="manual-chip">Manually changed</span>}</div><div className="run-buttons"><button className="secondary" disabled={busy || !live || active.status === 'running'} onClick={() => control('step')}><SkipForward size={15}/> Step</button><button className="primary" disabled={busy || !live} onClick={() => control(active.status === 'running' ? 'pause' : 'start')}>{active.status === 'running' ? <Pause size={15}/> : <Play size={15}/>} {active.status === 'running' ? 'Pause' : 'Run'}</button><button className="icon-button" disabled={busy || !live} aria-label="Stop run" title="Stop and close the native engine" onClick={() => control('stop')}><Square size={16}/></button></div></div>
@@ -230,12 +218,15 @@ export default function App() {
           </div>}</section>
         </>}
       </>}
-      {page === 'experiments' && <><div className="page-heading"><div className="eyebrow">CONFIGURE BEFORE YOU EXECUTE</div><h1>Experiment planner</h1><p>Define a reproducible comparison matrix. Previewing or exporting starts no simulations.</p></div><div className="planner-layout"><section className="editor-panel"><div className="panel-heading"><Braces size={16}/><h2>Experiment configuration</h2><span>schema 1.0</span></div><textarea aria-label="Experiment JSON configuration" className="json-editor" value={experimentText} onChange={e => { setExperimentText(e.target.value); setPreview(null); }}/><div className="editor-footer"><button className="primary" disabled={busy} onClick={() => perform(async () => setPreview(await api('/experiments/preview', 'POST', JSON.parse(experimentText))))}><FlaskConical size={16}/> Preview matrix</button><button className="secondary" onClick={() => perform(async () => { downloadJson(JSON.parse(experimentText), 'experiment-plan.json'); })}><ArrowDownToLine size={15}/> Export plan</button></div></section><section className="planner-summary"><span className="eyebrow">PREVIEW STARTS NOTHING</span><h2>{preview ? `${preview.job_count} configured episodes` : 'A plan, before a run.'}</h2><p>{preview ? preview.warning : 'Set architectures, worker counts, world seeds, delays, loss probabilities, and replicates. The preview validates every resolved episode.'}</p>{preview && <><div className="big-metric">{preview.team_token_upper_bound.toLocaleString()}<span>maximum planned team tokens</span></div><button className="secondary full" onClick={() => downloadJson(preview, 'resolved-experiment-jobs.json')}><ArrowDownToLine size={15}/> Export resolved jobs</button></>}<div className="qualification"><Shield size={18}/><span>Saved scripted queues require explicit execution below. Scenario calibration and final study qualification remain pending. No automatic study is scheduled.</span></div></section></div><PilotPanel key={experimentText} spec={experimentText}/><BatchPanel spec={experimentText}/><StudyPanel/></>}
-      {page === 'runs' && <><div className="page-heading"><div className="eyebrow">PERSISTENT EVIDENCE</div><h1>Saved runs</h1><p>Configurations and state frames stay on disk. Replay makes no model or simulator calls.</p></div><div className="run-library">{runs.map(run => <article key={run.id}><div><Status value={run.status}/><h2>{run.name}</h2><p>{run.architecture} · {run.workers} workers · {run.tick} ticks · {run.purpose}</p><small className="mono">World {run.world_id?.slice(0, 16) || 'not initialized'}</small></div><div className="library-actions"><button className="secondary" onClick={() => openRun(run)}>Open replay <ArrowRight size={15}/></button><a className="secondary" href={`/api/runs/${run.id}/export`}><ArrowDownToLine size={15}/> Evidence bundle</a><button className="text-button" onClick={() => perform(async () => { const saved = await api<EpisodeConfig>(`/runs/${run.id}/config`); setConfig(saved); setPage('laboratory'); setShowConfig(true); })}>Reuse configuration</button></div></article>)}{!runs.length && <div className="empty-page"><FolderOpen size={35}/><h2>No environments yet</h2><p>Initialize an environment from the Laboratory. It will start paused.</p><button className="secondary" onClick={() => setPage('laboratory')}>Go to laboratory <ArrowRight size={15}/></button></div>}</div></>}
+      {page === 'experiments' && config && <ExperimentPlanner initialConfig={config} profiles={capabilities?.profiles??[]} episodeSchema={capabilities?.episode_schema}/>}
+
+      {page === 'runs' && <><div className="page-heading"><div className="eyebrow">PERSISTENT EVIDENCE</div><h1 ref={savedRunsTitle} tabIndex={-1}>Saved runs</h1><p>Configurations and state frames stay on disk. Replay makes no model or simulator calls.</p></div>{deleteNotice && <p className="delete-environment-notice" role="status">{deleteNotice}</p>}<div className="run-library">{runs.map(run => <article key={run.id}><div><Status value={run.status}/><h2>{run.name}</h2><p>{run.architecture} · {run.workers} workers · {run.tick} ticks · {run.purpose}</p><small className="mono">World {run.world_id?.slice(0, 16) || 'not initialized'}</small></div><div className="library-actions"><button className="secondary" onClick={() => openRun(run)}>Open replay <ArrowRight size={15}/></button><button className="secondary" onClick={() => setConfigurationRun(run)}><Braces size={16} aria-hidden="true"/> View configuration</button><a className="secondary" href={`/api/runs/${run.id}/export`}><ArrowDownToLine size={15}/> Evidence bundle</a><button className="text-button" onClick={() => perform(async () => { const saved = await api<EpisodeConfig>(`/runs/${run.id}/config`); setConfig(saved); setPage('laboratory'); setShowConfig(true); })}>Reuse configuration</button><button className="text-button delete-run-link" onClick={() => { setDeleteNotice(''); setRunToDelete(run); }}><Trash2 size={15} aria-hidden="true"/> Delete</button></div></article>)}{!runs.length && <div className="empty-page"><FolderOpen size={35}/><h2>No environments yet</h2><p>Initialize an environment from the Laboratory. It will start paused.</p><button className="secondary" onClick={() => setPage('laboratory')}>Go to laboratory <ArrowRight size={15}/></button></div>}</div></>}
       {page === 'results' && <><div className="page-heading"><div className="eyebrow">RECOMPUTABLE METRICS</div><div className="heading-row"><div><h1>Compare & export</h1><p>Pair completed evaluations by their actual world and matched conditions. Manual runs are excluded.</p></div><a className="secondary" href="/api/export/metrics.csv"><ArrowDownToLine size={16}/> All metrics CSV</a></div></div><section className="results-panel"><table><thead><tr><th>Select</th><th>Run / mode</th><th>Status</th><th>Success</th><th>Tokens</th><th>Duplicates</th><th>Invalid</th></tr></thead><tbody>{runs.map(r => <tr key={r.id}><td><input type="checkbox" aria-label={'Compare ' + r.name} checked={compareIds.includes(r.id)} onChange={e => setCompareIds(ids => e.target.checked ? [...ids, r.id] : ids.filter(i => i !== r.id))}/></td><td><strong>{r.name}</strong><small>{r.architecture} · {r.purpose}{r.manual_intervention ? ' · manual' : ''}</small></td><td><Status value={r.status}/></td><td>{r.metrics?.success ? 'Yes' : 'No'}</td><td>{r.metrics?.charged_tokens ?? '—'}</td><td>{r.metrics?.duplicate_actions ?? '—'}</td><td>{r.metrics?.invalid_actions ?? '—'}</td></tr>)}{!runs.length && <tr><td colSpan={7} className="empty-cell">No results exist. No experiments have been run.</td></tr>}</tbody></table><div className="editor-footer"><button className="primary" disabled={busy || compareIds.length < 2} onClick={() => perform(async () => setComparison(await api('/analysis/compare', 'POST', { run_ids: compareIds })))}>Compare selected evaluations</button>{comparison && <button className="secondary" onClick={() => downloadJson(comparison, 'paired-analysis.json')}>Export analysis</button>}</div>{comparison && <div className="comparison-result"><h2>Paired analysis</h2><pre>{JSON.stringify(comparison, null, 2)}</pre></div>}</section></>}
       <footer className="workspace-footer"><span>AbstractCyberSim / CybORG</span><span>Simulated environment · saved locally</span></footer>
     </main>
     <input hidden type="file" accept=".json" ref={importInput} onChange={e => { const file = e.target.files?.[0]; if (file) perform(async () => { const imported = JSON.parse(await file.text()); if (!['1.0','2.0'].includes(imported.schema_version)) throw new Error('Import requires runtime schema 1.0 or 2.0; design examples are not executable'); setConfig(await api<EpisodeConfig>('/configs/validate', 'POST', imported)); }); e.target.value = ''; }}/>
+    {runToDelete && <DeleteEnvironment key={runToDelete.id} run={runToDelete} onClose={() => setRunToDelete(null)} onDeleted={forgetDeletedRun}/>}
+    {configurationRun && <SavedConfiguration key={configurationRun.id} run={configurationRun} onClose={() => setConfigurationRun(null)}/>}
     {showConfig && <div className="modal-backdrop" onClick={() => setShowConfig(false)}><section className="config-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><h2>New environment configuration</h2><button className="icon-button" aria-label="Close configuration" onClick={() => setShowConfig(false)}><X size={19}/></button></div><p className="modal-description">Settings apply to a new environment; the existing run keeps its original configuration.</p><div className="setup-body">{configEditor}</div></section></div>}
     {showJson && <div className="modal-backdrop"><section className="json-modal"><div className="modal-heading"><h2>All episode settings</h2><button className="icon-button" onClick={() => setShowJson(false)} aria-label="Close JSON editor"><X size={19}/></button></div><textarea className="json-editor" aria-label="Episode JSON configuration" value={jsonText} onChange={e => setJsonText(e.target.value)}/><div className="editor-footer"><button className="primary" onClick={() => perform(async () => { const next = JSON.parse(jsonText); if (!['1.0','2.0'].includes(next.schema_version)) throw new Error('Expected runtime schema_version 1.0 or 2.0'); setConfig(await api<EpisodeConfig>('/configs/validate', 'POST', next)); setShowJson(false); })}>Apply configuration</button><p>Every setting is validated before applying.</p></div></section></div>}
     {showHelp && <div className="modal-backdrop" onClick={()=>setShowHelp(false)}><section className="help-modal" onClick={e=>e.stopPropagation()}><div className="modal-heading"><h2>Follow the simulation</h2><button className="icon-button" aria-label="Close help" onClick={()=>setShowHelp(false)}><X size={19}/></button></div><ol><li><strong>Create:</strong> choose a challenge and a team. The environment starts paused.</li><li><strong>Step:</strong> advance one simulation step. The agent cards show the action and its result. Some actions take several steps.</li><li><strong>Run or pause:</strong> let the agents continue, or pause to look around.</li><li><strong>Explore:</strong> select a computer on the map. Use the view selector to see the full network or only what an agent knows.</li><li><strong>Replay:</strong> move the slider to revisit saved steps. This does not run the agents again.</li></ol><p>Advanced details contains the original evidence and diagnostic records. Advanced settings contains the full research configuration.</p><p>Programmed agents use rules. Local language-model agents use your installed Ollama model.</p></section></div>}

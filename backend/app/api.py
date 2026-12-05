@@ -18,6 +18,8 @@ from packages.contracts.capabilities import profiles
 from backend.app.baselines import describe_policy
 from backend.app.batches import Batch
 from backend.app.studies import Study, FreezeRequest
+from backend.app.experiment_plans import ExperimentPlan, expand_plan
+from backend.app.benchmarks import summarize_batch
 
 
 class CompareRequest(BaseModel):
@@ -30,6 +32,8 @@ class BatchExecution(BaseModel):
     confirm_execution: bool = False
     max_jobs: int = Field(default=1, ge=1, le=10000)
     technical_retries: int = Field(default=0, ge=0, le=2)
+    parallelism: int = Field(default=1, ge=1, le=16)
+    allow_live: bool = False
 
 
 def create_app(data_root: Path = DATA_ROOT):
@@ -40,6 +44,8 @@ def create_app(data_root: Path = DATA_ROOT):
     @asynccontextmanager
     async def lifespan(app):
         store.recover()
+        for path in (store.root/'batches').glob('*/queue.json'):
+            Batch(store, path.parent.name).recover()
         yield
         for batch_id, task in batch_tasks.items():
             if not task.done():
@@ -90,7 +96,7 @@ def create_app(data_root: Path = DATA_ROOT):
                 profile.update(engine_interpreter_available=True, setup_error=None)
             except RuntimeError as exc:
                 profile.update(engine_interpreter_available=False, setup_error=str(exc))
-        return {"version": "0.2.0", "schema_version": "1.0", "engine_commit": ENGINE_COMMIT, "engine_interpreter_available": bool(interpreter), "setup_error": setup_error, "profiles": available, "architectures": ["hierarchy", "swarm", "independent"], "providers": ["scripted", "ollama"], "scripted_policies": [describe_policy(n) for n in ["legacy", "local_rules", "local_replan", "local_search", "fixed_workflow", "evidence_controller", "observed_planner"]], "default_config": EpisodeConfig().model_dump(), "episode_schema": EpisodeConfig.model_json_schema(), "experiment_schema": ExperimentSpec.model_json_schema(), "auto_runs": False, "unsupported": ["arbitrary zone topology", "real authentication or security testing", "benign-user/phishing qualification", "Impact mission", "arbitrary engine checkpoint resume", "hosted LLM adapters"]}
+        return {"version": "0.2.0", "schema_version": "1.0", "engine_commit": ENGINE_COMMIT, "engine_interpreter_available": bool(interpreter), "setup_error": setup_error, "profiles": available, "architectures": ["hierarchy", "swarm", "independent"], "providers": ["scripted", "ollama", "openai"], "scripted_policies": [describe_policy(n) for n in ["legacy", "local_rules", "local_replan", "local_search", "fixed_workflow", "evidence_controller", "observed_planner"]], "default_config": EpisodeConfig().model_dump(), "episode_schema": EpisodeConfig.model_json_schema(), "experiment_schema": ExperimentSpec.model_json_schema(), "auto_runs": False, "unsupported": ["arbitrary zone topology", "real authentication or security testing", "benign-user/phishing qualification", "Impact mission", "arbitrary engine checkpoint resume", "non-OpenAI hosted LLM adapters"]}
 
     @app.get("/api/runs")
     async def list_runs():
@@ -107,6 +113,11 @@ def create_app(data_root: Path = DATA_ROOT):
     @app.get("/api/runs/{run_id}")
     async def get_run(run_id: str):
         return store.get(run_id)
+
+    @app.delete("/api/runs/{run_id}")
+    async def delete_run(run_id: str):
+        await manager.delete(run_id)
+        return {"id": run_id}
 
     @app.get("/api/runs/{run_id}/config")
     async def config(run_id: str):
@@ -178,6 +189,25 @@ def create_app(data_root: Path = DATA_ROOT):
     async def save_batch(spec: ExperimentSpec, freeze_id: str | None = None, split: str | None = None):
         return Batch.create(store, expand(spec), freeze_id=freeze_id, split=split).read()
 
+    @app.post('/api/experiment-plans/preview')
+    async def preview_plan(plan: ExperimentPlan):
+        return expand_plan(plan)
+
+    @app.post('/api/experiment-plans', status_code=201)
+    async def save_plan(plan: ExperimentPlan):
+        return Batch.create(store, expand_plan(plan)).read()
+
+    @app.get('/api/batches')
+    async def list_batches():
+        return [{'id': state['id'], 'name': state['name'], 'status': state['status'],
+                 'created_at': state['created_at'], 'planner_spec': state.get('planner_spec')}
+                for path in sorted((store.root/'batches').glob('*/queue.json'), reverse=True)
+                if (state := json.loads(path.read_text(encoding='utf-8'))).get('planner_spec')]
+
+    @app.get('/api/batches/{batch_id}/results')
+    async def batch_results(batch_id: str):
+        return summarize_batch(Batch(store, batch_id).read())
+
     @app.get('/api/batches/{batch_id}')
     async def read_batch(batch_id: str):
         return Batch(store, batch_id).read()
@@ -209,6 +239,7 @@ def create_app(data_root: Path = DATA_ROOT):
     @app.post('/api/batches/{batch_id}/stop')
     async def stop_batch(batch_id: str):
         batch = Batch(store, batch_id)
+        batch.read()
         batch.request_stop()
         return {'id':batch_id,'stop_requested':True}
 
@@ -218,11 +249,20 @@ def create_app(data_root: Path = DATA_ROOT):
             raise ValueError('Explicit execution confirmation is required; saving and previewing are idle')
         batch = Batch(store, batch_id)
         state = batch.read()
-        if any(j['config']['cognition']['provider']!='scripted' for j in state['jobs']):
-            raise ValueError('This UI executor is scripted only; live execution needs separate authorization')
+        if not request.allow_live and any(j['config']['cognition']['provider']!='scripted' for j in state['jobs']):
+            raise ValueError('Live model execution must be explicitly enabled in the run request')
         if batch_id in batch_tasks and not batch_tasks[batch_id].done():
             raise ValueError('This queue is already running')
-        task = asyncio.create_task(batch.execute(max_jobs=request.max_jobs, technical_retries=request.technical_retries))
+        async def execute():
+            try:
+                await batch.execute(max_jobs=request.max_jobs, technical_retries=request.technical_retries,
+                                    parallelism=request.parallelism, allow_live=request.allow_live)
+            except Exception as exc:
+                failed = batch.read()
+                failed.update(status='paused', error=str(exc))
+                store.write_json(batch.path, failed)
+
+        task = asyncio.create_task(execute())
         # Consume exceptions for persistent-state inspection rather than losing
         # them as unhandled background-task warnings.
         task.add_done_callback(lambda finished: finished.exception() if not finished.cancelled() else None)

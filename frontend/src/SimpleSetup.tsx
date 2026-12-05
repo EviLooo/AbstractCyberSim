@@ -19,9 +19,13 @@ export function changeRecipe(config:EpisodeConfig, recipe:Recipe):EpisodeConfig 
       change:recipe==='recover'?{...research.change,mode:'patch_rfi',response_budget:1}:{...research.change,mode:'none',response_budget:0}}}};
 }
 
-export default function SimpleSetup({config,onChange}:{config:EpisodeConfig;onChange:(config:EpisodeConfig)=>void}) {
+export default function SimpleSetup({config,onChange,scope='all'}:{config:EpisodeConfig;onChange:(config:EpisodeConfig)=>void;scope?:'all'|'environment'|'organization'}) {
   const research=config.scenario.research;
   return <div className="simple-setup">
+    {scope!=='organization'&&<><label className="field">Environment name
+      <input value={config.name} placeholder="e.g. Investigate baseline" maxLength={100}
+        onChange={e=>onChange({...config,name:e.target.value})}/>
+    </label>
     {research ? <>
       <p className="setup-intro">A simulated company network. Choose what you want the agents to do.</p>
       <label className="field">Challenge<select aria-label="Challenge" value={research.recipe} onChange={e=>onChange(changeRecipe(config,e.target.value as Recipe))}>
@@ -30,7 +34,8 @@ export default function SimpleSetup({config,onChange}:{config:EpisodeConfig;onCh
       </select></label>
       <p className="field-hint challenge-description">{challengeDescriptions[research.recipe]}</p>
     </> : <p className="setup-intro">A historical environment is loaded. Its full configuration is available below.</p>}
-    <label className="field">How agents work together<select aria-label="How agents work together" value={config.team.architecture} onChange={e=>onChange({...config,team:{...config.team,architecture:e.target.value as EpisodeConfig['team']['architecture']}})}>
+    </>}
+    {scope!=='environment'&&<><label className="field">How agents work together<select aria-label="How agents work together" value={config.team.architecture} onChange={e=>onChange({...config,team:{...config.team,architecture:e.target.value as EpisodeConfig['team']['architecture']}})}>
       <option value="independent">Independently</option><option value="hierarchy">One coordinator leads the team</option><option value="swarm">Agents coordinate with each other</option>
     </select></label>
     <label className="field">Number of agents<select aria-label="Number of agents" value={config.team.workers} onChange={e=>{
@@ -39,9 +44,10 @@ export default function SimpleSetup({config,onChange}:{config:EpisodeConfig;onCh
     }}>{(research?[1,2,4]:[1,2,3,4,5,6,7,8]).map(n=><option value={n} key={n}>{n}</option>)}</select></label>
     <label className="field">Agent type<select aria-label="Agent type" value={config.cognition.provider} onChange={e=>{
       const provider=e.target.value as EpisodeConfig['cognition']['provider'];
-      onChange({...config,cognition:{...config.cognition,provider,scripted_policy:provider==='ollama'?'legacy':research?'evidence_controller':config.cognition.scripted_policy}});
-    }}><option value="scripted">Programmed rules</option><option value="ollama">Local language model (Ollama)</option></select></label>
-    {config.cognition.provider==='ollama' && <label className="field">Installed model name<input aria-label="Installed model name" value={config.cognition.model} placeholder="Your installed Ollama model" onChange={e=>onChange({...config,cognition:{...config.cognition,model:e.target.value}})}/></label>}
-    <label className="field">Maximum simulation steps<input aria-label="Maximum simulation steps" type="number" min={1} max={10000} value={config.schedule.max_ticks} onChange={e=>onChange({...config,schedule:{...config.schedule,max_ticks:Number(e.target.value)}})}/></label>
+      onChange({...config,cognition:{...config.cognition,provider,scripted_policy:provider!=='scripted'?'legacy':research?'evidence_controller':config.cognition.scripted_policy}});
+    }}><option value="scripted">Programmed rules</option><option value="ollama">Local language model (Ollama)</option><option value="openai">OpenAI (API key)</option></select></label>
+    {config.cognition.provider!=='scripted' && <><label className="field">{config.cognition.provider==='openai'?'OpenAI model name':'Installed model name'}<input aria-label={config.cognition.provider==='openai'?'OpenAI model name':'Installed model name'} value={config.cognition.model} placeholder={config.cognition.provider==='openai'?'e.g. gpt-4.1-mini':'Your installed Ollama model'} onChange={e=>onChange({...config,cognition:{...config.cognition,model:e.target.value}})}/></label>{config.cognition.provider==='openai' && <p className="field-hint">Uses <code>OPENAI_API_KEY</code> from the backend terminal environment.</p>}</>}
+    </>}
+    {scope!=='organization'&&<label className="field">Maximum simulation steps<input aria-label="Maximum simulation steps" type="number" min={1} max={10000} value={config.schedule.max_ticks} onChange={e=>onChange({...config,schedule:{...config.schedule,max_ticks:Number(e.target.value)}})}/></label>}
   </div>;
 }

@@ -14,6 +14,9 @@ def test_strict_config_and_real_matrix_without_execution():
         EpisodeConfig.model_validate({"schema_version": "1.0", "hidden_setting": True})
     with pytest.raises(ValidationError):
         EpisodeConfig.model_validate({"cognition": {"provider": "ollama"}})
+    with pytest.raises(ValidationError):
+        EpisodeConfig.model_validate({"cognition": {"provider": "openai"}})
+    assert EpisodeConfig.model_validate({"cognition": {"provider": "openai", "model": "gpt-4.1-mini"}}).cognition.provider == "openai"
     spec = ExperimentSpec(worker_counts=[2, 4], world_seeds=[101, 102], delays=[0, 1], losses=[0, .1], replicates=2)
     preview = expand(spec)
     assert preview["job_count"] == 64

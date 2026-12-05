@@ -113,7 +113,8 @@
           "default": "scripted",
           "enum": [
             "scripted",
-            "ollama"
+            "ollama",
+            "openai"
           ],
           "title": "Provider",
           "type": "string"

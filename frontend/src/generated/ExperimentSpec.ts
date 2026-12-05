@@ -280,7 +280,7 @@ export type Bidirectional = boolean;
  * @maxItems 100
  */
 export type Interruptions = LinkInterruption[];
-export type Provider = "scripted" | "ollama";
+export type Provider = "scripted" | "ollama" | "openai";
 export type ScriptedPolicy =
   | "legacy"
   | "local_rules"
