@@ -5,6 +5,7 @@ import json
 import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -43,6 +44,7 @@ def create_app(data_root: Path = DATA_ROOT):
 
     @asynccontextmanager
     async def lifespan(app):
+        store.migrate_experiment_runs()
         store.recover()
         for path in (store.root/'batches').glob('*/queue.json'):
             Batch(store, path.parent.name).recover()
@@ -99,8 +101,8 @@ def create_app(data_root: Path = DATA_ROOT):
         return {"version": "0.2.0", "schema_version": "1.0", "engine_commit": ENGINE_COMMIT, "engine_interpreter_available": bool(interpreter), "setup_error": setup_error, "profiles": available, "architectures": ["hierarchy", "swarm", "independent"], "providers": ["scripted", "ollama", "openai"], "scripted_policies": [describe_policy(n) for n in ["legacy", "local_rules", "local_replan", "local_search", "fixed_workflow", "evidence_controller", "observed_planner"]], "default_config": EpisodeConfig().model_dump(), "episode_schema": EpisodeConfig.model_json_schema(), "experiment_schema": ExperimentSpec.model_json_schema(), "auto_runs": False, "unsupported": ["arbitrary zone topology", "real authentication or security testing", "benign-user/phishing qualification", "Impact mission", "arbitrary engine checkpoint resume", "non-OpenAI hosted LLM adapters"]}
 
     @app.get("/api/runs")
-    async def list_runs():
-        return store.list()
+    async def list_runs(scope: Literal['standalone','experiment','all'] = 'standalone'):
+        return store.list(scope=scope)
 
     @app.post("/api/configs/validate")
     async def validate_config(config: EpisodeConfig):
@@ -207,6 +209,11 @@ def create_app(data_root: Path = DATA_ROOT):
     @app.get('/api/batches/{batch_id}/results')
     async def batch_results(batch_id: str):
         return summarize_batch(Batch(store, batch_id).read())
+
+    @app.get('/api/batches/{batch_id}/runs')
+    async def experiment_runs(batch_id: str, test_id: str | None = None):
+        Batch(store, batch_id).read()
+        return store.list(scope='experiment', batch_id=batch_id, test_id=test_id)
 
     @app.get('/api/batches/{batch_id}')
     async def read_batch(batch_id: str):

@@ -242,4 +242,6 @@ def test_two_planned_trials_use_separate_native_engines(tmp_path):
         assert all(a['status'] == 'completed' for a in attempts)
         assert all('action_sequence' in a['metrics'] for a in attempts)
         assert all(batch.store.get(a['run_id'])['batch_id'] == batch.id for a in attempts)
+        assert all(batch.store.path(a['run_id']).is_relative_to(batch.directory/'tests') for a in attempts)
+        assert not (batch.store.root/'runs').exists()
     asyncio.run(check())

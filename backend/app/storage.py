@@ -19,18 +19,46 @@ def digest(value):
 
 class Store:
     def __init__(self, root: Path):
-        self.root = root
-        root.mkdir(parents=True, exist_ok=True)
+        self.root = root.resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, metadata TEXT NOT NULL)")
 
     def connect(self):
         return sqlite3.connect(str(self.root / "index.sqlite"))
 
-    def path(self, run_id):
+    @staticmethod
+    def validate_run_id(run_id):
         if not re.fullmatch(r"[a-f0-9]{32}", run_id):
             raise KeyError("Invalid run ID")
-        return self.root / "runs" / run_id
+
+    def contained_path(self, path):
+        if not path.resolve().is_relative_to(self.root):
+            raise ValueError('Run storage points outside its expected location')
+        return path
+
+    def location(self, metadata):
+        """Ownership determines storage; test names/IDs never become raw paths."""
+        self.validate_run_id(metadata['id'])
+        batch_id = metadata.get('batch_id')
+        if not batch_id:
+            return self.contained_path(self.root/'runs'/metadata['id'])
+        if not re.fullmatch(r'[a-f0-9]{32}', batch_id):
+            raise ValueError('Invalid experiment ID in run metadata')
+        parent = self.root/'batches'/batch_id
+        if metadata.get('test_id') is not None:
+            parent = parent/'tests'/digest(metadata['test_id'])[:24]
+        return self.contained_path(parent/'runs'/metadata['id'])
+
+    def path(self, run_id):
+        self.validate_run_id(run_id)
+        with self.connect() as db:
+            row = db.execute('SELECT metadata FROM runs WHERE id=?', (run_id,)).fetchone()
+        metadata = json.loads(row[0]) if row else {'id': run_id}
+        directory = self.location(metadata)
+        # Read compatibility for a legacy store before startup migration.
+        legacy = self.contained_path(self.root/'runs'/run_id)
+        return legacy if not directory.exists() and legacy.exists() else directory
 
     def write_json(self, path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,17 +72,27 @@ class Store:
         self.write_json(self.path(metadata["id"]) / "metadata.json", metadata)
 
     def get(self, run_id):
-        self.path(run_id)
+        self.validate_run_id(run_id)
         with self.connect() as db:
             row = db.execute("SELECT metadata FROM runs WHERE id=?", (run_id,)).fetchone()
         if row is None:
             raise KeyError("Run not found")
         return json.loads(row[0])
 
-    def list(self):
+    def list(self, *, scope='all', batch_id=None, test_id=None):
+        if scope not in ('all','standalone','experiment'):
+            raise ValueError('Choose standalone, experiment, or all runs')
         with self.connect() as db:
             rows = db.execute("SELECT metadata FROM runs ORDER BY rowid DESC").fetchall()
-        return [json.loads(r[0]) for r in rows]
+        metadata = [json.loads(r[0]) for r in rows]
+        return [m for m in metadata
+                if (scope == 'all' or bool(m.get('batch_id')) == (scope == 'experiment'))
+                and (batch_id is None or m.get('batch_id') == batch_id)
+                and (test_id is None or m.get('test_id') == test_id)]
+
+    def migrate_experiment_runs(self):
+        from backend.app.storage_migration import migrate_experiment_runs
+        return migrate_experiment_runs(self)
 
     def run_trash_path(self, run_id):
         return self.root / "trash" / "runs" / self.path(run_id).name

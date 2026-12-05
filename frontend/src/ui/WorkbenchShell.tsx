@@ -7,7 +7,7 @@ export type Page = 'laboratory'|'experiments'|'runs'|'results';
 const destinations = [
   {id:'laboratory',label:'Simulation',description:'Watch agents work',icon:Network},
   {id:'experiments',label:'Experiments',description:'Build and compare tests',icon:FlaskConical},
-  {id:'runs',label:'Run history',description:'Revisit saved runs',icon:FolderOpen},
+  {id:'runs',label:'Run history',description:'Normal environments',icon:FolderOpen},
   {id:'results',label:'Results',description:'Compare saved evaluations',icon:Activity},
 ] as const;
 
@@ -31,7 +31,7 @@ export default function WorkbenchShell({page,onNavigate,runs,onOpenRun,connected
       </div>
     </header>
     <div className="workbench-context"><span>A controlled simulation. Your run history stays on this device.</span>
-      {!!runs.length&&<details className="recent-menu"><summary>Recent runs <span>{runs.length}</span><ChevronDown size={14} aria-hidden="true"/></summary><div>{runs.slice(0,5).map(run=><button key={run.id} onClick={event=>{onOpenRun(run);event.currentTarget.closest('details')?.removeAttribute('open');}}><strong>{run.name}</strong><small>{displayName(run.status)} · {run.tick} steps</small></button>)}</div></details>}
+      {!!runs.length&&<details className="recent-menu"><summary>Recent environments <span>{runs.length}</span><ChevronDown size={14} aria-hidden="true"/></summary><div>{runs.slice(0,5).map(run=><button key={run.id} onClick={event=>{onOpenRun(run);event.currentTarget.closest('details')?.removeAttribute('open');}}><strong>{run.name}</strong><small>{displayName(run.status)} · {run.tick} steps</small></button>)}</div></details>}
     </div>
     <main id="main-content" className="workspace" tabIndex={-1}>{children}</main>
   </div>;

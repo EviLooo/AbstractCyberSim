@@ -28,7 +28,7 @@ def source_fingerprint():
 
 
 class Run:
-    def __init__(self, config, store):
+    def __init__(self, config, store, *, ownership=None):
         config = config.model_copy(deep=True)
         self.config, self.store = config, store
         self.modules = compile_modules(config)
@@ -40,6 +40,7 @@ class Run:
         self.frames = []
         self.meta = {"id": self.id, "name": config.name, "status": "initializing", "purpose": config.purpose, "manual_intervention": False, "tick": 0, "architecture": config.team.architecture, "workers": config.team.workers, "reasoners": config.team.workers + int(config.team.architecture == "hierarchy"), "created_at": now(), "updated_at": now(), "termination_reason": None, "world_id": None, "config_hash": digest(config.model_dump()), "code_fingerprint": source_fingerprint()}
         self.meta["profile"] = config.scenario.profile
+        self.meta.update(ownership or {})
         condition = config.model_dump()
         for field in ["name", "purpose", "schema_version"]:
             condition.pop(field)
@@ -47,7 +48,7 @@ class Run:
         condition["code_fingerprint"] = self.meta["code_fingerprint"]
         # Transport topology is the treatment; identical numeric conditions pair.
         self.meta["condition_hash"] = digest(condition)
-        self.directory = store.path(self.id)
+        self.directory = store.location(self.meta)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.store.write_json(self.directory / "config.json", config.model_dump())
         self.store.update(self.meta)

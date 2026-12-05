@@ -142,13 +142,22 @@ class Batch:
                 while True:
                     cfg = EpisodeConfig.model_validate(job['config'])
                     frozen_world = study.bind(cfg.model_dump(),state['split']) if study else None
-                    run = run_factory(cfg, self.store)
+                    ownership = {'batch_id': self.id, 'job_id': job['job_id'],
+                                 'pair_key': job['pair_key'], 'replicate': job.get('replicate',0)}
+                    for key in ('test_id','test_name','organization_id','organization_name'):
+                        if key in job:
+                            ownership[key] = job[key]
+                    if isinstance(run_factory, type) and issubclass(run_factory, Run):
+                        run = run_factory(cfg, self.store, ownership=ownership)
+                    else:
+                        run = run_factory(cfg, self.store)
                     attempt = {'id':digest({'batch':self.id,'job':job['job_id'],'index':len(job['attempts'])+1})[:32],
                                'run_id':run.id,'status':'running','created_at':now()}
                     job['attempts'].append(attempt)
                     job['status']='running'
                     run.meta.update(batch_id=self.id, job_id=job['job_id'], attempt_id=attempt['id'],
                                     pair_key=job['pair_key'], replicate=job.get('replicate',0))
+                    run.meta.update(ownership)
                     if isinstance(run, Run):
                         self.store.update(run.meta)
                     self.store.write_json(self.path, state)

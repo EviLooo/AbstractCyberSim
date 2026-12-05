@@ -75,6 +75,7 @@ export default function App() {
   const requestSequence = useRef(0);
   const runsRevision = useRef(0);
   const savedRunsTitle = useRef<HTMLHeadingElement>(null);
+  const normalRuns = runs.filter(run=>!run.batch_id);
   const active = runs.find(r => r.id === activeId) || null;
   const select = useCallback((id: string) => setSelected(id), []);
 
@@ -89,7 +90,7 @@ export default function App() {
     const refresh = async () => {
       const revision = runsRevision.current;
       try {
-        const data = await api<Run[]>('/runs');
+        const data = await api<Run[]>('/runs?scope=all');
         if (alive && revision === runsRevision.current) { setRuns(data); setConnected(true); setConnectionError(''); }
         if (!capabilities) { const info = await api<Capabilities>('/capabilities'); if (alive) applyCapabilities(info); }
       } catch(e) { if (alive) { setConnected(false); setConnectionError(e instanceof Error ? e.message : String(e)); } }
@@ -188,7 +189,7 @@ export default function App() {
   </>;
 
 
-  return <WorkbenchShell page={page} onNavigate={setPage} runs={runs} onOpenRun={openRun} connected={connected} onHelp={()=>setShowHelp(true)}>
+  return <WorkbenchShell page={page} onNavigate={setPage} runs={normalRuns} onOpenRun={openRun} connected={connected} onHelp={()=>setShowHelp(true)}>
       {connectionError && <div className="error-banner" role="status">Service connection lost. This page will reconnect; the selected saved frame stays in the URL.</div>}
       {error && <div className="error-banner" role="alert">{error}<button onClick={() => setError('')} aria-label="Dismiss error"><X size={16}/></button></div>}
       {page === 'laboratory' && <>
@@ -217,7 +218,7 @@ export default function App() {
       </>}
       {page === 'experiments' && config && <ExperimentPlanner initialConfig={config} profiles={capabilities?.profiles??[]} episodeSchema={capabilities?.episode_schema}/>}
 
-      {page === 'runs' && <><div className="page-heading"><h1 ref={savedRunsTitle} tabIndex={-1}>Saved runs</h1><p>Your settings and step-by-step history are saved on this device. Opening a replay does not run the simulation or call an AI model.</p></div>{deleteNotice && <p className="delete-environment-notice" role="status">{deleteNotice}</p>}<RunHistory runs={runs} onOpen={openRun} onConfig={setConfigurationRun} onReuse={run=>perform(async()=>{setConfig(await api<EpisodeConfig>(`/runs/${run.id}/config`));setPage('laboratory');setShowConfig(true);})} onDelete={run=>{setDeleteNotice('');setRunToDelete(run);}} onCreate={()=>setPage('laboratory')}/></>}
+      {page === 'runs' && <><div className="page-heading"><h1 ref={savedRunsTitle} tabIndex={-1}>Saved environments</h1><p>Environments created in Simulation are saved here. Experiment environments stay inside their tests in Experiments. Opening a replay makes no AI calls.</p></div>{deleteNotice && <p className="delete-environment-notice" role="status">{deleteNotice}</p>}<RunHistory runs={normalRuns} onOpen={openRun} onConfig={setConfigurationRun} onReuse={run=>perform(async()=>{setConfig(await api<EpisodeConfig>(`/runs/${run.id}/config`));setPage('laboratory');setShowConfig(true);})} onDelete={run=>{setDeleteNotice('');setRunToDelete(run);}} onCreate={()=>setPage('laboratory')}/></>}
       {page === 'results' && <><div className="page-heading"><div className="heading-row"><div><h1>Results</h1><p>Choose a saved experiment to see how its teams performed.</p></div><a className="secondary" href="/api/export/metrics.csv"><ArrowDownToLine size={16}/> All metrics CSV</a></div></div><ResultsWorkspace onPlan={()=>setPage('experiments')}><section className="results-panel"><table><thead><tr><th>Select</th><th>Run / mode</th><th>Status</th><th>Success</th><th>Tokens</th><th>Duplicates</th><th>Invalid</th></tr></thead><tbody>{runs.map(r => <tr key={r.id}><td><input type="checkbox" aria-label={'Compare ' + r.name} checked={compareIds.includes(r.id)} onChange={e => setCompareIds(ids => e.target.checked ? [...ids, r.id] : ids.filter(i => i !== r.id))}/></td><td><strong>{r.name}</strong><small>{displayName(r.architecture)} · {displayName(r.purpose)}{r.manual_intervention ? ' · manual' : ''}</small></td><td><Status value={r.status}/></td><td>{r.status==='completed'?(r.metrics?.success?'Yes':'No'):'Not finished'}</td><td>{r.metrics?.charged_tokens ?? '—'}</td><td>{r.metrics?.duplicate_actions ?? '—'}</td><td>{r.metrics?.invalid_actions ?? '—'}</td></tr>)}{!runs.length && <tr><td colSpan={7} className="empty-cell">No results exist. No experiments have been run.</td></tr>}</tbody></table><div className="editor-footer"><button className="primary" disabled={busy || compareIds.length < 2} onClick={() => perform(async () => setComparison(await api('/analysis/compare', 'POST', { run_ids: compareIds })))}>Compare selected evaluations</button>{comparison && <button className="secondary" onClick={() => downloadJson(comparison, 'paired-analysis.json')}>Export analysis</button>}</div>{comparison && <div className="comparison-result"><ComparisonSummary value={comparison}/></div>}</section></ResultsWorkspace></>}
       <footer className="workspace-footer"><span>AbstractCyberSim / CybORG</span><span>Simulated environment · saved locally</span></footer>
     <input hidden type="file" accept=".json" ref={importInput} onChange={e => { const file = e.target.files?.[0]; if (file) perform(async () => { const imported = JSON.parse(await file.text()); if (!['1.0','2.0'].includes(imported.schema_version)) throw new Error('Import a saved environment configuration with version 1.0 or 2.0. A design-only example cannot be run.'); setConfig(await api<EpisodeConfig>('/configs/validate', 'POST', imported)); }); e.target.value = ''; }}/>
