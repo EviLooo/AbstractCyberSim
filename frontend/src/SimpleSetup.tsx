@@ -19,13 +19,13 @@ export function changeRecipe(config:EpisodeConfig, recipe:Recipe):EpisodeConfig 
       change:recipe==='recover'?{...research.change,mode:'patch_rfi',response_budget:1}:{...research.change,mode:'none',response_budget:0}}}};
 }
 
-export default function SimpleSetup({config,onChange,scope='all'}:{config:EpisodeConfig;onChange:(config:EpisodeConfig)=>void;scope?:'all'|'environment'|'organization'}) {
+export default function SimpleSetup({config,onChange,scope='all',showName=true}:{config:EpisodeConfig;onChange:(config:EpisodeConfig)=>void;scope?:'all'|'environment'|'organization';showName?:boolean}) {
   const research=config.scenario.research;
   return <div className="simple-setup">
-    {scope!=='organization'&&<><label className="field">Environment name
+    {scope!=='organization'&&<>{showName&&<label className="field">Environment name
       <input value={config.name} placeholder="e.g. Investigate baseline" maxLength={100}
         onChange={e=>onChange({...config,name:e.target.value})}/>
-    </label>
+    </label>}
     {research ? <>
       <p className="setup-intro">A simulated company network. Choose what you want the agents to do.</p>
       <label className="field">Challenge<select aria-label="Challenge" value={research.recipe} onChange={e=>onChange(changeRecipe(config,e.target.value as Recipe))}>
@@ -41,7 +41,7 @@ export default function SimpleSetup({config,onChange,scope='all'}:{config:Episod
     <label className="field">Number of agents<select aria-label="Number of agents" value={config.team.workers} onChange={e=>{
       const workers=Number(e.target.value);
       onChange({...config,team:{...config.team,workers},scenario:{...config.scenario,research:research?{...research,initial_access:workers===1?'common_entry':research.initial_access}:null}});
-    }}>{(research?[1,2,4]:[1,2,3,4,5,6,7,8]).map(n=><option value={n} key={n}>{n}</option>)}</select></label>
+    }}>{(research?[1,2,4]:[1,2,3,4,5,6,7,8]).map(n=><option value={n} key={n} disabled={scope==='organization'&&n===1&&research?.initial_access==='matched_split_entry'}>{n}</option>)}</select></label>
     <label className="field">Agent type<select aria-label="Agent type" value={config.cognition.provider} onChange={e=>{
       const provider=e.target.value as EpisodeConfig['cognition']['provider'];
       onChange({...config,cognition:{...config.cognition,provider,scripted_policy:provider!=='scripted'?'legacy':research?'evidence_controller':config.cognition.scripted_policy}});

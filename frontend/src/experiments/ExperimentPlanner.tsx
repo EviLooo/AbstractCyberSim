@@ -1,113 +1,58 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowDownToLine,Copy,FlaskConical,Play,Plus,Square,Trash2,Upload} from 'lucide-react';
-import {api,downloadJson} from '../api';
+import {ArrowDownToLine,ArrowLeft,ArrowRight,Check,CheckCircle2,ChevronDown,Copy,FlaskConical,FolderOpen,Play,Plus,Save,Square,Trash2,Upload} from 'lucide-react';
+import {downloadJson} from '../api';
+import {displayName} from '../language';
 import type {EpisodeConfig} from '../types';
 import type {EpisodeSchema,SettingsProfile} from '../EpisodeSettings';
 import BenchmarkResults from './BenchmarkResults';
 import TestEditor from './TestEditor';
-import {newTest} from './types';
-import type {Plan,Queue,Results} from './types';
+import PlanReview from './PlanReview';
+import useExperimentPlanner from './useExperimentPlanner';
+import {episodeCount,stages} from './flow';
+import type {Stage} from './flow';
 import './planner.css';
 
-const DRAFT_KEY='abstractcybersim.planner.v1';
-const QUEUE_KEY='abstractcybersim.planner.queue.v1';
-type Preview={job_count:number;team_token_upper_bound:number;jobs:unknown[];planner_spec:Plan};
-function initialPlan(config:EpisodeConfig):Plan {
-  try {const saved=JSON.parse(localStorage.getItem(DRAFT_KEY)??'null');if(saved?.schema_version==='planner_v1'&&saved.tests?.length)return saved;}catch{/* Start with the current environment if no readable draft exists. */}
-  return {schema_version:'planner_v1',name:'Organization comparison',tests:[newTest(config,1)],parallelism:1};
-}
 export default function ExperimentPlanner({initialConfig,profiles,episodeSchema}:{initialConfig:EpisodeConfig;profiles:SettingsProfile[];episodeSchema?:EpisodeSchema}) {
-  const [plan,setPlan]=useState(()=>initialPlan(initialConfig));
-  const [selected,setSelected]=useState(plan.tests[0].id);
-  const [preview,setPreview]=useState<Preview|null>(null);
-  const [queue,setQueue]=useState<Queue|null>(null);
-  const [results,setResults]=useState<Results|null>(null);
-  const [saved,setSaved]=useState<{id:string;name:string;status:string}[]>([]);
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState('');
-  const [storageError,setStorageError]=useState('');
-  const [recordLimit,setRecordLimit]=useState(100);
-  const input=useRef<HTMLInputElement>(null);
+  const p=useExperimentPlanner(initialConfig);
+  const [stage,setStage]=useState<Stage>('environment');
+  const [view,setView]=useState<'setup'|'results'>('setup');
+  const [recordLimit,setRecordLimit]=useState(50);
   const errorRef=useRef<HTMLDivElement>(null);
-  const running=queue?.status==='running';
-  const test=plan.tests.find(t=>t.id===selected)??plan.tests[0];
-  const count=plan.tests.reduce((n,t)=>n+t.repetitions*t.organizations.length,0);
-  const finished=queue?.jobs.filter(j=>['completed','excluded'].includes(j.status)).length??0;
-  const hasLive=plan.tests.some(t=>t.organizations.some(o=>o.cognition.provider!=='scripted'));
-  const estimatedTokens=plan.tests.reduce((n,t)=>n+t.repetitions*t.organizations.reduce((m,o)=>m+(o.cognition.provider==='scripted'?0:o.cognition.max_team_tokens),0),0);
-
-  function rememberQueue(id:string|null) {try {if(id)localStorage.setItem(QUEUE_KEY,id);else localStorage.removeItem(QUEUE_KEY);}catch {setStorageError('Browser storage is unavailable. Export your plan to keep a copy.');}}
-  function edit(next:Plan) {setPlan(next);setPreview(null);setQueue(null);setResults(null);rememberQueue(null);}
-  async function perform(action:()=>Promise<void>) {
-    setBusy(true);setError('');
-    try {await action();}catch(e){setError(e instanceof Error?e.message:String(e));requestAnimationFrame(()=>errorRef.current?.focus());}finally{setBusy(false);}
-  }
-  async function load(id:string) {
-    const q=await api<Queue>('/batches/'+id);
-    setQueue(q);setPlan(q.planner_spec);setSelected(q.planner_spec.tests[0].id);setPreview(null);rememberQueue(id);
-    setResults(await api<Results>('/batches/'+id+'/results'));
-  }
-  useEffect(()=>{try {localStorage.setItem(DRAFT_KEY,JSON.stringify(plan));}catch {setStorageError('Browser storage is unavailable. Export your plan to keep a copy.');}},[plan]);
-  useEffect(()=>{
-    let alive=true;
-    api<typeof saved>('/batches').then(v=>{if(alive)setSaved(v);}).catch(e=>{if(alive)setError(String(e));});
-    let id:string|null=null;try{id=localStorage.getItem(QUEUE_KEY);}catch{/* Draft export remains available. */}
-    if(id)api<Queue>('/batches/'+id).then(async q=>{const r=await api<Results>('/batches/'+id+'/results');if(alive){setQueue(q);setResults(r);}}).catch(e=>{if(alive)setError(String(e));});
-    return()=>{alive=false;};
-  },[]);
-  useEffect(()=>{
-    if(!running||!queue)return;
-    let alive=true;
-    let timer:ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        const q=await api<Queue>('/batches/'+queue!.id);
-        const r=await api<Results>('/batches/'+queue!.id+'/results');
-        if(!alive)return;
-        setQueue(q);setResults(r);
-        if(q.status==='running')timer=setTimeout(refresh,1000);
-      }catch(e){if(alive){setError(String(e));timer=setTimeout(refresh,3000);}}
-    }
-    timer=setTimeout(refresh,500);
-    return()=>{alive=false;clearTimeout(timer);};
-  },[queue?.id,running]);
-
-  async function save() {
-    const q=await api<Queue>('/experiment-plans','POST',plan);
-    setQueue(q);rememberQueue(q.id);
-    setSaved(await api<typeof saved>('/batches'));
-    setResults(await api<Results>('/batches/'+q.id+'/results'));
-    return q;
-  }
-  async function run() {
-    const q=await save();
-    await api('/batches/'+q.id+'/execute','POST',{confirm_execution:true,allow_live:hasLive,max_jobs:q.jobs.length,parallelism:plan.parallelism,technical_retries:0});
-    setQueue({...q,status:'running',error:undefined});
-  }
-  function addTest(copy=false) {
-    const added=copy?{...structuredClone(test),id:crypto.randomUUID(),name:`${test.name.slice(0,90)} copy`}:newTest(initialConfig,plan.tests.length+1);
-    edit({...plan,tests:[...plan.tests,added]});setSelected(added.id);
-  }
-  return <div className="experiment-planner"><div className="page-heading"><div className="eyebrow">DESIGN / REPEAT / COMPARE</div><h1>Experiment planner</h1><p>Give different teams the same challenge. Repeat the runs, then compare how they performed.</p></div>
-    <div ref={errorRef} tabIndex={-1}>{error&&<p className="error-banner" role="alert">{error}</p>}</div>
-    {storageError&&<p role="status">{storageError}</p>}
-    <div className="experiment-actions"><label className="field">Saved experiments<select value={queue?.id??''} disabled={busy||running} onChange={e=>{if(e.target.value)perform(()=>load(e.target.value));}}><option value="">Choose a saved experiment</option>{saved.map(q=><option key={q.id} value={q.id}>{q.name} · {q.status} · {q.id.slice(0,8)}</option>)}</select></label><div className="run-buttons"><button className="secondary" disabled={busy} onClick={()=>downloadJson(plan,'experiment-plan.json')}><ArrowDownToLine size={15} aria-hidden="true"/> Export plan</button><button className="secondary" disabled={busy||running} onClick={()=>input.current?.click()}><Upload size={15} aria-hidden="true"/> Import plan</button></div><input ref={input} hidden type="file" accept=".json,application/json" aria-label="Import experiment plan" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)perform(async()=>{const value=JSON.parse(await file.text()) as Plan;const resolved=await api<Preview>('/experiment-plans/preview','POST',value);edit(resolved.planner_spec);setSelected(resolved.planner_spec.tests[0].id);});}}/></div>
-    <div className="experiment-workspace"><fieldset className="experiment-builder" disabled={busy||running}><legend className="sr-only">Experiment configuration</legend><label className="field experiment-plan-name">Experiment name<input maxLength={100} value={plan.name} onChange={e=>edit({...plan,name:e.target.value})}/></label>
-      <div className="experiment-test-tabs" role="group" aria-label="Tests">{plan.tests.map((t,index)=><button type="button" className={test.id===t.id?'secondary active':'secondary'} key={t.id} aria-pressed={test.id===t.id} onClick={()=>setSelected(t.id)}><span className="mono">{String(index+1).padStart(2,'0')}</span> {t.name}</button>)}<button className="text-button" disabled={plan.tests.length>=100} onClick={()=>addTest()}><Plus size={15} aria-hidden="true"/> Add test</button></div>
-      <div className="experiment-test-toolbar"><span>{test.organizations.length} organizations × {test.repetitions} trials</span><div className="run-buttons"><button className="text-button" disabled={plan.tests.length>=100} onClick={()=>addTest(true)}><Copy size={14} aria-hidden="true"/> Duplicate test</button><button className="text-button" disabled={plan.tests.length<=1} onClick={()=>{edit({...plan,tests:plan.tests.filter(t=>t.id!==test.id)});setSelected(plan.tests.find(t=>t.id!==test.id)!.id);}}><Trash2 size={14} aria-hidden="true"/> Remove test</button></div></div>
-      <TestEditor key={test.id} test={test} onChange={next=>edit({...plan,tests:plan.tests.map(t=>t.id===next.id?next:t)})} profiles={profiles} episodeSchema={episodeSchema}/>
-    </fieldset>
-    <aside className="experiment-execution"><span className="eyebrow">EXECUTION PLAN</span><h2>{count.toLocaleString()} episodes</h2><p>{plan.tests.length} tests · same random conditions for each team</p>
-      <label className="field experiment-slider">Runs at the same time <output>{plan.parallelism}</output><input aria-label="Runs at the same time" type="range" min={1} max={16} step={1} disabled={busy||running} value={plan.parallelism} onChange={e=>{setPlan({...plan,parallelism:Number(e.target.value)});setPreview(null);}}/></label>
-      <p className="field-hint">Up to {plan.parallelism} episodes run at once. Each uses its own simulator instance.</p>
-      <div className="experiment-budget"><strong>{estimatedTokens.toLocaleString()}</strong><span>Combined AI token budgets</span></div>
-      {hasLive&&<p className="experiment-live-note">Running starts the models you selected. Hosted AI requests may cost money. Token budgets guide when to stop making requests; actual usage can exceed an estimate.</p>}
-      <div className="experiment-run-actions"><button className="secondary full" disabled={busy||running} onClick={()=>perform(async()=>setPreview(await api<Preview>('/experiment-plans/preview','POST',plan)))}><FlaskConical size={16} aria-hidden="true"/> Validate plan</button><button className="secondary full" disabled={busy||running} onClick={()=>perform(async()=>{await save();})}>Save without running</button><button className="primary full" disabled={busy||running||count>10000||queue?.status==='completed'} onClick={()=>perform(run)}><Play size={16} aria-hidden="true"/> {busy?'Preparing…':running?'Experiment running':queue?.status==='paused'?'Resume experiment':'Run experiment'}</button>{running&&<button className="secondary full" disabled={busy} onClick={()=>perform(async()=>{await api('/batches/'+queue.id+'/stop','POST');})}><Square size={15} aria-hidden="true"/> Stop experiment</button>}</div>
-      {preview&&<div className="experiment-validation"><p role="status">Plan validated: {preview.job_count} episodes. Ready to run.</p><button className="text-button" onClick={()=>downloadJson(preview,'resolved-experiment-jobs.json')}>Export the complete run list and random numbers</button></div>}
-      {queue&&<div className="experiment-progress" role="status"><strong>{queue.status} · {finished}/{queue.jobs.length}</strong><progress aria-label="Completed experiment episodes" value={finished} max={queue.jobs.length}/><p>{queue.jobs.filter(j=>j.status==='running').length} running · {queue.jobs.filter(j=>j.status==='pending').length} waiting</p>{queue.error&&<p className="error-text">{queue.error}</p>}</div>}
-      <p className="field-hint">Your draft is saved in this browser. Saved experiments and run history stay on this device. Resuming restarts unfinished runs and keeps their earlier attempts.</p>
-    </aside></div>
-    {queue&&results&&<BenchmarkResults results={results}/>}
-    {queue&&<details className="experiment-records"><summary>Individual runs and saved history</summary><div className="experiment-table-scroll"><table><thead><tr><th>Test</th><th>Organization</th><th>Trial</th><th>Status</th><th>Run evidence</th></tr></thead><tbody>{queue.jobs.slice(0,recordLimit).map(j=><tr key={j.job_id}><td>{j.test_name}</td><td>{j.organization_name}</td><td>{j.replicate+1}</td><td>{j.status}{j.attempts.at(-1)?.status==='errored'?' · technical error':''}</td><td>{j.attempts.map(a=><div key={a.id}><a href={`?page=laboratory&run=${a.run_id}`}>{a.status} · {a.run_id.slice(0,8)}</a>{a.error&&<p className="error-text">{a.error}</p>}</div>)}</td></tr>)}</tbody></table></div>{queue.jobs.length>recordLimit&&<button className="secondary" onClick={()=>setRecordLimit(n=>n+100)}>Show 100 more trials ({recordLimit}/{queue.jobs.length})</button>}</details>}
+  const input=useRef<HTMLInputElement>(null);
+  const editorRef=useRef<HTMLElement>(null);
+  const previousStage=useRef(stage+':'+p.selected);
+  const count=episodeCount(p.plan);
+  const stageIndex=stages.findIndex(s=>s.id===stage);
+  const current=stages[stageIndex];
+  const locked=!!p.busy||!!p.running;
+  const live=p.plan.tests.some(t=>t.organizations.some(o=>o.cognition.provider!=='scripted'));
+  const tokenBudgets=p.plan.tests.reduce((n,t)=>n+t.repetitions*t.organizations.reduce((m,o)=>m+(o.cognition.provider==='scripted'?0:o.cognition.max_team_tokens),0),0);
+  const settled=p.queue?.jobs.filter(j=>['completed','excluded'].includes(j.status)).length??0;
+  const errors=p.queue?.jobs.filter(j=>j.status!=='excluded'&&j.attempts.at(-1)?.status==='errored').length??0;
+  const excluded=p.queue?.jobs.filter(j=>j.status==='excluded').length??0;
+  useEffect(()=>{if(p.error)errorRef.current?.focus();},[p.error]);
+  useEffect(()=>{const key=stage+':'+p.selected;if(previousStage.current===key)return;previousStage.current=key;editorRef.current?.scrollIntoView({block:'start',behavior:'auto'});},[stage,p.selected]);
+  return <div className="experiment-planner guided-planner">
+    <div className="page-heading planner-page-heading"><div><h1>Compare teams. See what changes.</h1><p>Build a shared challenge, choose your teams, and repeat the comparison.</p></div><details className="planner-tools"><summary><FolderOpen size={17} aria-hidden="true"/> Saved plans & files <ChevronDown size={15} aria-hidden="true"/></summary><div className="planner-tools-content"><label className="field">Open a saved experiment<select value={p.queue?.id??''} disabled={locked} onChange={e=>{if(e.target.value)p.perform('Opening experiment',async()=>{await p.load(e.target.value);setView('results');});}}><option value="">Choose an experiment</option>{p.saved.map(q=><option key={q.id} value={q.id}>{q.name} · {displayName(q.status)} · {q.id.slice(0,6)}</option>)}</select></label><button className="secondary" onClick={()=>downloadJson(p.plan,'experiment-plan.json')}><ArrowDownToLine size={16} aria-hidden="true"/> Export plan</button><button className="secondary" disabled={locked} onClick={()=>input.current?.click()}><Upload size={16} aria-hidden="true"/> Import plan</button><input ref={input} hidden type="file" accept=".json,application/json" aria-label="Import experiment plan" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)p.perform('Importing plan',async()=>{await p.importPlan(file);setView('setup');setStage('environment');});}}/></div></details></div>
+    <div ref={errorRef} tabIndex={-1} className={p.error?'planner-error':''}>{p.error&&<p role="alert">{p.error}</p>}</div>
+    {p.storageError&&<p className="plain-notice" role="status">{p.storageError}</p>}
+    <div className="plan-heading"><label className="plan-title-field"><span>Experiment name</span><input aria-label="Experiment name" maxLength={100} value={p.plan.name} disabled={locked} onChange={e=>p.edit({...p.plan,name:e.target.value})}/></label><div className="plan-heading-actions"><span className="draft-state"><i/>{p.queue?'Saved on this device':'Draft saved in this browser'}</span><button className="secondary" disabled={locked} onClick={()=>p.perform('Saving plan',async()=>{await p.save();})}><Save size={16} aria-hidden="true"/> Save plan</button></div></div>
+    {p.queue&&<section className={'plan-progress '+p.queue.status} aria-label="Experiment progress"><div className="plan-progress-heading"><span className={'status '+p.queue.status}><i/>{displayName(p.queue.status)}</span><strong>{settled} of {p.queue.jobs.length} runs processed</strong><span>{p.queue.jobs.filter(j=>j.status==='running').length} running · {p.queue.jobs.filter(j=>j.status==='pending').length} waiting</span>{p.running&&<button className="secondary" disabled={!!p.busy||p.stopping} onClick={()=>p.perform('Requesting stop',p.stop)}><Square size={14} aria-hidden="true"/> {p.stopping?'Stopping…':'Stop experiment'}</button>}</div><progress aria-label="Processed runs" value={settled} max={p.queue.jobs.length}/>{(errors>0||excluded>0)&&<p>{errors} simulator errors · {excluded} failed setup checks. These do not count as mission failures.</p>}{p.stopping&&<p>The current requests will finish before stopping. Unfinished runs can be restarted later.</p>}{p.queue.error&&<p className="error-text">{p.queue.error}</p>}</section>}
+    <div className="planner-view-tabs" role="group" aria-label="Experiment view"><button className={view==='setup'?'active':''} aria-pressed={view==='setup'} onClick={()=>setView('setup')}>Build experiment</button><button className={view==='results'?'active':''} aria-pressed={view==='results'} onClick={()=>setView('results')}>Results & history{p.queue&&<span>{settled}</span>}</button></div>
+    {view==='setup'?<div className="guided-workspace"><aside className="test-rail"><div className="test-rail-heading"><h2>Your tests</h2><span>{p.plan.tests.length}</span></div><div className="test-rail-list">{p.plan.tests.map((t,index)=><button key={t.id} className={p.test.id===t.id?'test-rail-item selected':'test-rail-item'} aria-pressed={p.test.id===t.id} onClick={()=>{p.setSelected(t.id);setStage('environment');}}><span className="test-number">{index+1}</span><span><strong>{t.name||'Untitled test'}</strong><small>{t.organizations.length} teams · {t.repetitions} runs each</small></span></button>)}</div><button className="add-test-button" disabled={locked||p.plan.tests.length>=100} onClick={()=>{p.addTest();setStage('environment');}}><Plus size={17} aria-hidden="true"/> Add test</button><div className="test-rail-note"><strong>What is a test?</strong><p>One environment, a set of teams, and a number of repeated runs.</p></div></aside>
+      <section ref={editorRef} className="guided-editor"><nav className="planner-stepper" aria-label="Test setup steps">{stages.map((s,index)=><button key={s.id} className={stage===s.id?'active':index<stageIndex?'previous':''} aria-current={stage===s.id?'step':undefined} onClick={()=>setStage(s.id)}><span>{index<stageIndex?<Check size={14} aria-hidden="true"/>:index+1}</span>{s.label}</button>)}</nav>
+        <header className="stage-heading"><div><span className="stage-position">{stage==='review'?'Whole experiment':p.test.name} / Step {stageIndex+1} of 4</span><h2>{current.title}</h2><p>{current.description}</p></div>{stage!=='review'&&<details className="test-actions row-menu"><summary aria-label="Actions for this test">•••</summary><div><button disabled={locked||p.plan.tests.length>=100} onClick={()=>p.addTest(true)}><Copy size={15} aria-hidden="true"/> Duplicate test</button><button disabled={locked||p.plan.tests.length<=1} className="danger-text" onClick={p.removeTest}><Trash2 size={15} aria-hidden="true"/> Remove test</button></div></details>}</header>
+        <fieldset className="stage-fields" disabled={locked}><legend className="sr-only">{current.title}</legend>{stage==='review'?<PlanReview plan={p.plan} onEdit={id=>{p.setSelected(id);setStage('environment');}}/>:<TestEditor key={p.test.id+stage} stage={stage} test={p.test} onChange={next=>p.edit({...p.plan,tests:p.plan.tests.map(t=>t.id===next.id?next:t)})} profiles={profiles} episodeSchema={episodeSchema}/>}</fieldset>
+        <footer className="stage-footer"><button className="text-button" disabled={stageIndex===0} onClick={()=>setStage(stages[stageIndex-1].id)}><ArrowLeft size={16} aria-hidden="true"/> Back</button><span>{stageIndex+1} of 4</span>{stageIndex<3?<button className="primary" onClick={()=>setStage(stages[stageIndex+1].id)}>Continue to {stages[stageIndex+1].label.toLowerCase()} <ArrowRight size={16} aria-hidden="true"/></button>:<button className="secondary" disabled={locked} onClick={()=>p.perform('Checking settings',p.validate)}><FlaskConical size={16} aria-hidden="true"/> Check configuration</button>}</footer>
+      </section>
+      <aside className="run-summary"><div className="run-summary-heading"><FlaskConical size={20} aria-hidden="true"/><h2>Ready when you are</h2></div><div className="run-summary-count"><strong>{count.toLocaleString()}</strong><span>total runs</span></div><p>{p.plan.tests.length} {p.plan.tests.length===1?'test':'tests'}. Each team repeats its challenge under matching starting conditions.</p><label className="field parallel-control">Run at the same time<output>{p.plan.parallelism}</output><input aria-label="Runs at the same time" type="range" min={1} max={16} value={p.plan.parallelism} disabled={locked} onChange={e=>p.setParallelism(Number(e.target.value))}/></label><div className="range-labels"><span>1 at a time</span><span>16 at a time</span></div><p className="field-hint">Each run uses its own simulator. More parallel runs need more memory and model capacity.</p>
+        <div className="run-cost-summary"><span>{live?'AI models selected':'Programmed rules selected'}</span><strong>{live?`${tokenBudgets.toLocaleString()} combined token budgets`:'No AI requests or token charges'}</strong>{live&&<p>Hosted requests may cost money. Budgets guide when calls stop; they are not a guaranteed usage cap or a price quote.</p>}</div>
+        {count>10000&&<p className="error-text">Reduce the plan to 10,000 runs or fewer.</p>}
+        {stage==='review'?<button className="primary full run-experiment-button" disabled={locked||count>10000||count<1||p.queue?.status==='completed'} onClick={()=>p.perform('Starting experiment',async()=>{await p.run();setView('results');})}><Play size={17} aria-hidden="true"/>{p.running?'Experiment running':p.queue?.status==='completed'?'Experiment finished':p.queue?.status==='paused'?'Resume experiment':`Run experiment`}</button>:<button className="secondary full" onClick={()=>setStage('review')}>Review full plan <ArrowRight size={16} aria-hidden="true"/></button>}
+        {p.preview&&<div className="checked-plan" role="status"><CheckCircle2 size={17} aria-hidden="true"/><span>Settings checked for {p.preview.job_count} runs.</span><button className="text-button" onClick={()=>downloadJson(p.preview,'resolved-experiment-jobs.json')}>Download full run list</button></div>}
+        <p className="run-start-hint">Nothing starts until you press Run experiment.</p>
+      </aside>
+    </div>:<div className="planner-results-view">{p.queue&&p.results?<><BenchmarkResults results={p.results}/><details className="experiment-records"><summary>Individual runs and saved history</summary><p>Finished includes mission failures. Errors and failed setup checks are shown separately in the comparison.</p><div className="experiment-table-scroll"><table><thead><tr><th>Test</th><th>Team</th><th>Repeat</th><th>Status</th><th>Saved history</th></tr></thead><tbody>{p.queue.jobs.slice(0,recordLimit).map(j=><tr key={j.job_id}><td>{j.test_name}</td><td>{j.organization_name}</td><td>{j.replicate+1}</td><td>{j.status==='completed'&&j.attempts.at(-1)?.status==='errored'?'Simulator error':displayName(j.status)}</td><td>{j.attempts.map(a=><div key={a.id}><a href={`?page=laboratory&run=${a.run_id}`}>{displayName(a.status)} · {a.run_id.slice(0,8)}</a>{a.error&&<p className="error-text">{a.error}</p>}</div>)}</td></tr>)}</tbody></table></div>{p.queue.jobs.length>recordLimit&&<button className="secondary" onClick={()=>setRecordLimit(n=>n+50)}>Show 50 more runs ({recordLimit}/{p.queue.jobs.length})</button>}</details></>:<div className="designed-empty"><FlaskConical size={36} aria-hidden="true"/><h2>Your comparison will appear here</h2><p>Build the experiment, review its settings, then start the runs. You can also open an experiment from Saved plans & files.</p><button className="primary" onClick={()=>setView('setup')}>Build your experiment <ArrowRight size={16} aria-hidden="true"/></button></div>}</div>}
+    {!!p.busy&&<p className="planner-busy" role="status">{p.busy}…</p>}
   </div>;
 }
