@@ -22,14 +22,14 @@ export default function StudyPanel(){
       await refresh();
     }catch(e){setError(String(e));}finally{setBusy(false);}
   }
-  return <details className="editor-panel"><summary>Freeze qualified materialized splits</summary>
-    <p>Declare existing native-qualified run IDs as development, validation and test worlds. Address changes alone are rejected. Freezing starts no simulation or model. A proposed study additionally needs a predeclared protocol and an authorized pilot reference.</p>
-    <label className="field">Split manifest<textarea aria-label="Freeze manifest JSON" className="json-editor" value={text} onChange={e=>setText(e.target.value)}/></label>
+  return <details className="editor-panel"><summary>Save fixed environments for a formal study</summary>
+    <p>Choose existing runs that passed the simulator’s setup check, then assign their environments to development, validation, or final testing. Changing addresses alone does not make a new environment. This saves the setup without running it. A proposed study also needs a written plan and an approved small trial.</p>
+    <label className="field">Study setup (JSON configuration)<textarea aria-label="Freeze manifest JSON" className="json-editor" value={text} onChange={e=>setText(e.target.value)}/></label>
     <button className="secondary" disabled={busy} onClick={submit}>Validate and freeze without running</button>
     {error&&<p role="alert" className="error-text">{error}</p>}
     {result!==null&&<pre>{JSON.stringify(result,null,2)}</pre>}
     {studies.map(study=><article key={study.id}><h3>{study.name}</h3><p>{study.purpose} · {study.worlds} frozen worlds</p>
       <a className="secondary" href={'/api/studies/'+study.id+'/export'}>Export frozen source, evidence, CSV and figures</a></article>)}
-    <p className="field-hint">Use the returned freeze ID in the queue above. Full workflow and holdout definitions: docs/research/FREEZE_WORKFLOW.md. Model treatments require a local immutable artifact hash; live-provider validation remains separate.</p>
+    <p className="field-hint">Use the saved study ID when preparing a study queue. The detailed workflow is in docs/research/FREEZE_WORKFLOW.md. Formal model comparisons also record a fixed model-file identifier. Saving a study does not verify the model server.</p>
   </details>;
 }

@@ -33,7 +33,7 @@ export default function DeleteEnvironment({ run, onClose, onDeleted }: {
     <header className="saved-configuration-header">
       <div>
         <h2 id="delete-environment-title">Delete environment?</h2>
-        <p>{run.name} · {run.tick} ticks</p>
+        <p>{run.name} · {run.tick} steps</p>
       </div>
     </header>
     <div className="saved-configuration-body">

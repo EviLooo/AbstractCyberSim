@@ -26,5 +26,5 @@ test('finished, rejected and pending actions are not described as successful',()
   f.actions[0].valid=false;f.actions[1].outcome='IN_PROGRESS';
   const data=projectOverview(f,'truth');
   assert.equal(data.headline,'Run finished');assert.equal(data.success,false);
-  assert.equal(data.agents[0].result,'Could not execute');assert.equal(data.agents[1].result,'Still working');
+  assert.equal(data.agents[0].result,'Could not execute');assert.equal(data.agents[1].result,'Unfinished when this run ended');
 });

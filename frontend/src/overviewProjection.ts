@@ -1,5 +1,6 @@
 import type {Frame} from './types';
 import {projectSummary} from './projection.ts';
+import {agentName} from './language.ts';
 
 const actionNames:Record<string,string>={
   Sleep:'Waiting',DiscoverRemoteSystems:'Looking for computers',DiscoverNetworkServices:'Checking available services',
@@ -24,8 +25,8 @@ export function projectOverview(frame:Frame,view:string) {
     const action=frame.actions.find(a=>a.actor===id);
     let result='No action yet';
     if(action)result=!action.valid?'Could not execute':action.proposal.action==='Sleep'?'No new action':
-      action.outcome==='IN_PROGRESS'?'Still working':action.outcome==='TRUE'?'Succeeded':action.outcome==='FALSE'?'Did not succeed':'Result not confirmed';
-    return {id,name:id.replace('Red_','Agent '),activity:action?(actionNames[action.proposal.action]??'Performing an action'):'Ready',result};
+      action.outcome==='IN_PROGRESS'?(['completed','stopped','interrupted','errored'].includes(frame.status)?'Unfinished when this run ended':'Still working'):action.outcome==='TRUE'?'Succeeded':action.outcome==='FALSE'?'Did not succeed':'Result not confirmed';
+    return {id,name:agentName(id),activity:action?(actionNames[action.proposal.action]??'Performing an action'):'Ready',result};
   });
   return {headline,detail,success,targets:summary.targets,targetCount:summary.targetCount,agents,
     hold:mission && !success && mission.hold_ticks>0?`Keeping access: ${mission.hold_ticks} of ${mission.required_hold_ticks} steps`:null};

@@ -149,6 +149,15 @@ def test_unknown_usage_is_omitted_from_token_mean_only():
     assert group['values']['success'] == 1
 
 
+def test_excluded_world_is_not_also_counted_as_a_technical_error():
+    state = {'name': 'test', 'jobs': [{'config': {'team': {'architecture': 'hierarchy'}},
+        'status': 'excluded', 'attempts': [{'status': 'errored', 'reason': 'unverified_world'}]}]}
+    group = summarize_batch(state)['groups'][0]
+    assert group['excluded'] == 1
+    assert group['failed'] == 0
+    assert group['completed'] == 0
+
+
 def test_save_preserves_attempts_and_updates_execution_preferences(tmp_path):
     store = Store(tmp_path)
     spec = specification(1)

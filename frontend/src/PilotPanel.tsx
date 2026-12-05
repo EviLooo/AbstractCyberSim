@@ -8,11 +8,11 @@ export default function PilotPanel({spec}:{spec:string}){
   async function prepare(){setBusy(true);setError('');try{
     setReport(await api('/experiments/prepare-pilot','POST',JSON.parse(spec)));
   }catch(e){setError(String(e));}finally{setBusy(false);}}
-  return <details className="editor-panel"><summary>Pilot preparation · starts nothing</summary>
-    <p>Check the current research plan’s limits and review checklist before requesting a scientific pilot.</p>
+  return <details className="editor-panel"><summary>Prepare a small trial without running it</summary>
+    <p>Review the plan’s limits and the checks needed before a small research trial.</p>
     <button className="secondary" disabled={busy} onClick={prepare}>Prepare checklist without running</button>
     {error&&<p role="alert" className="error-text">{error}</p>}
-    {report&&<><p>{report.job_count} planned episodes · {report.team_token_upper_bound.toLocaleString()} maximum team tokens · {report.provider_request_upper_bound.toLocaleString()} maximum requests including repairs</p>
+    {report&&<><p>{report.job_count} planned episodes · {report.team_token_upper_bound.toLocaleString()} combined team token budgets · {report.provider_request_upper_bound.toLocaleString()} maximum requests including repairs</p>
       {Object.entries(report.mechanism_checklist).map(([name,items])=><section key={name}><h3>{name}</h3><ul>{items.map(item=><li key={item}>{item}</li>)}</ul></section>)}
       <h3>Failures to record</h3><ul>{report.failure_checklist.map(item=><li key={item}>{item}</li>)}</ul>
       <h3>Before scientific execution</h3><ul>{report.before_scientific_execution.map(item=><li key={item}>{item}</li>)}</ul>

@@ -1,3 +1,4 @@
+import {displayName} from './language';
 import { useEffect, useRef, useState } from 'react';
 import { Braces, X } from 'lucide-react';
 import { api } from './api';
@@ -16,8 +17,7 @@ const architectureNames = {
 };
 
 function label(value: string) {
-  const readable = value.replaceAll('_', ' ');
-  return readable.charAt(0).toUpperCase() + readable.slice(1);
+  return displayName(value);
 }
 
 type Setting = [string, string | number];
@@ -54,18 +54,18 @@ function ConfigurationSummary({ config }: { config: EpisodeConfig }) {
         [isScripted ? 'Policy' : 'Model', isScripted ? label(cognition.scripted_policy) : cognition.model || 'Unspecified'],
       ]}/>
       <SettingsGroup title="Run limits" rows={[
-        ['Maximum ticks', schedule.max_ticks],
+        ['Maximum steps', schedule.max_ticks],
         ['Scheduling', label(schedule.mode)],
         accessAttempts == null ? null : ['Team access attempts', accessAttempts],
-        ['Target hold', scenario.mission ? `${scenario.mission.hold_ticks} ticks` : 'Scenario default'],
+        ['Target hold', scenario.mission ? `${scenario.mission.hold_ticks} steps` : 'Scenario default'],
         scenario.mission ? ['Mission deadline', scenario.mission.deadline_tick ?? 'None'] : null,
       ]}/>
       <SettingsGroup title="Defense and timing" rows={[
         ['Defender', label(scenario.defender)],
         research ? ['Defender change', label(research.change.mode)] : null,
-        research ? ['Observation delay', `${research.evidence.observation_delay} ticks`] : null,
-        research ? ['Evidence stale after', `${research.evidence.stale_after} ticks`] : null,
-        ['Extra message delay', team.architecture === 'independent' ? 'No team messaging' : `${communication.extra_delay} ticks`],
+        research ? ['Observation delay', `${research.evidence.observation_delay} steps`] : null,
+        research ? ['Evidence stale after', `${research.evidence.stale_after} steps`] : null,
+        ['Extra message delay', team.architecture === 'independent' ? 'No team messaging' : `${communication.extra_delay} steps`],
       ]}/>
     </div>
     <details className="saved-settings-json">
@@ -98,7 +98,7 @@ export default function SavedConfiguration({ run, onClose }: { run: Run; onClose
     <header className="saved-configuration-header">
       <div>
         <h2 id="saved-configuration-title">Saved configuration</h2>
-        <p>{run.name} <span aria-hidden="true">·</span> {run.tick} ticks</p>
+        <p>{run.name} <span aria-hidden="true">·</span> {run.tick} steps</p>
       </div>
       <button className="icon-button" aria-label="Close saved configuration" onClick={() => dialog.current?.close()}>
         <X size={19} aria-hidden="true"/>
