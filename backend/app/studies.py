@@ -75,7 +75,15 @@ def model_artifact(model, path):
         if not blob.is_file() or file_hash(blob)!=expected.split(':')[1]:
             raise ValueError('Installed model blob is missing or differs from its declared content hash')
         blobs.append({'path':str(blob),'sha256':expected.split(':')[1],'size':blob.stat().st_size})
-    return {'path':str(path),'sha256':file_hash(path),'blobs':blobs,'model_requested':model}
+    artifact = {'path':str(path),'sha256':file_hash(path),'blobs':blobs,'model_requested':model}
+    # Ollama's installed augmented manifest and distribution tag have different
+    # hashes for the reviewed model. Bind both, without guessing for other tags.
+    from backend.app.token_counting import MODEL, MANIFEST_DIGEST, MODEL_DIGEST, GGUF_DIGEST
+    if model == MODEL and artifact['sha256'] == MANIFEST_DIGEST:
+        if not any(b['sha256'] == GGUF_DIGEST for b in blobs):
+            raise ValueError('Pinned Qwen manifest does not include the reviewed model blob')
+        artifact['server_digest'] = MODEL_DIGEST
+    return artifact
 
 
 def source_manifest():
@@ -144,6 +152,9 @@ class Study:
             directory = store.path(reference.run_id)
             config = EpisodeConfig.model_validate_json((directory/'config.json').read_text(encoding='utf-8')).model_dump()
             meta = store.get(reference.run_id)
+            from backend.app.development_calibration import development_result
+            if development_result(meta) and reference.split!='development':
+                raise ValueError('A calibrated DEVELOPMENT world cannot be promoted into validation or held-out splits')
             from backend.app.runs import source_fingerprint
             if meta.get('code_fingerprint')!=source_fingerprint():
                 raise ValueError('World was qualified under different source; initialize and qualify it with current source before freezing')
@@ -155,6 +166,9 @@ class Study:
             if config['cognition']['provider']!='scripted' and config['cognition']['model'] not in models:
                 raise ValueError('Live model freezes require a resolved model artifact digest; requested model names alone are insufficient')
             world = json.loads((directory/'world.json').read_text(encoding='utf-8'))
+            if (not world.get('world_id') or qualification.get('world_id') != world['world_id']
+                    or meta.get('world_id') != world['world_id'] or meta.get('config_hash') != digest(config)):
+                raise ValueError('Native witness, metadata and resolved world/configuration identity do not match')
             causal = causal_world(world['snapshot'],config)
             causal_hash = digest(causal)
             if causal_hash in split_keys and split_keys[causal_hash]!=reference.split:
@@ -251,7 +265,7 @@ class Study:
             actual={m['name']:m['digest'] for m in response.json()['models']}
         for model in models:
             name=model if ':' in model else model+':latest'
-            if actual.get(name)!=expected[model]['sha256']:
+            if actual.get(name)!=expected[model].get('server_digest',expected[model]['sha256']):
                 raise ValueError('Local server model tag differs from the frozen installed manifest: '+model)
 
     def bind(self, config, split):

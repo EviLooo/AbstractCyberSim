@@ -303,7 +303,7 @@ class Organization:
         task = tasks[-1]['payload']['proposal']
         self.assignments[memory.actor] = task
         task_key = key(dict(task, basis_evidence_ids=[]))
-        visible = {r['evidence_id'] for r in memory.research_evidence} | set(memory.evidence_ids())
+        visible = set(memory.citation_evidence_ids())
         matching = any(key(dict(p, basis_evidence_ids=[])) == task_key for p in candidates(memory))
         if matching and set(task.get('basis_evidence_ids', [])) <= visible:
             return copy.deepcopy(task)

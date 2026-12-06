@@ -18,7 +18,7 @@ def arguments(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     server = commands.add_parser("serve", help="Open the local workbench; starts no simulation")
     server.add_argument("--port", type=int, default=8787)
-    for name in ["validate", "preview", "prepare-pilot"]:
+    for name in ["validate", "preview", "prepare-pilot", "evaluation-preview"]:
         p = commands.add_parser(name)
         p.add_argument("config", type=Path)
     p = commands.add_parser("initialize", help="Create a paused world without taking any actions")
@@ -49,8 +49,13 @@ def arguments(argv=None):
     p.add_argument('spec', type=Path)
     p.add_argument('--freeze')
     p.add_argument('--split', choices=['development','validation','test'])
+    p.add_argument('--evaluation-controls', type=Path, help='Reviewed optional shared evaluation bounds JSON')
     p = commands.add_parser('study-freeze', help='Freeze existing qualified worlds and source; starts no episodes')
     p.add_argument('manifest', type=Path)
+    for name in ('calibration-preview','calibration-create'):
+        p = commands.add_parser(name,help='Development-only saved witness binding; never executes an episode')
+        p.add_argument('--witness-root',type=Path)
+        if name=='calibration-create': p.add_argument('--data-root',type=Path)
     p = commands.add_parser('study-check', help='Verify immutable freeze and current source, without execution')
     p.add_argument('study_id')
     p = commands.add_parser('study-export', help='Export saved frozen evidence/analysis offline; no execution')
@@ -62,6 +67,9 @@ def arguments(argv=None):
     p.add_argument('--max-jobs', type=int, default=1)
     p.add_argument('--technical-retries', type=int, default=0)
     p.add_argument('--allow-live', action='store_true')
+    p.add_argument('--authorize-job',help='Exactly one development job ID, separately authorized')
+    p.add_argument('--authorization-reference',help='Human authorization reference; not a password or token')
+    p.add_argument('--data-root',type=Path)
     p = commands.add_parser('batch-stop', help='Stop scheduling at the next native boundary')
     p.add_argument('batch_id')
     return parser.parse_args(argv)
@@ -89,9 +97,13 @@ def main():
     if args.command == "serve":
         import uvicorn
         uvicorn.run("backend.app.api:app", host="127.0.0.1", port=args.port)
-    elif args.command in ["validate", "preview", "prepare-pilot"]:
+    elif args.command in ["validate", "preview", "prepare-pilot", "evaluation-preview"]:
         data = json.loads(args.config.read_text(encoding="utf-8-sig"))
-        if args.command == 'prepare-pilot':
+        if args.command == 'evaluation-preview':
+            from backend.app.evaluation_controls import draft_matrix
+            from backend.app.settings import ROOT
+            result = draft_matrix(data, ROOT)
+        elif args.command == 'prepare-pilot':
             from backend.app.preparation import prepare_pilot
             result = prepare_pilot(ExperimentSpec.model_validate(data))
         else:
@@ -125,12 +137,38 @@ def main():
         else:
             print(json.dumps(result, indent=2))
     elif args.command == 'batch-create':
-        spec = ExperimentSpec.model_validate_json(args.spec.read_text(encoding='utf-8-sig'))
-        batch = Batch.create(Store(DATA_ROOT), expand(spec),freeze_id=args.freeze,split=args.split)
+        data = json.loads(args.spec.read_text(encoding='utf-8-sig'))
+        controls = json.loads(args.evaluation_controls.read_text(encoding='utf-8-sig')) if args.evaluation_controls else None
+        if data.get('status') == 'DRAFT — NOT APPROVED FOR HELD-OUT RUNS':
+            from backend.app.evaluation_controls import draft_matrix
+            from backend.app.settings import ROOT
+            if args.split is None:
+                raise ValueError('Draft queue creation requires an explicit split')
+            plan = draft_matrix(data, ROOT)
+            plan['jobs'] = [j for j in plan['jobs'] if j['split'] == args.split]
+            controls = controls or plan['evaluation_controls']
+        else:
+            plan = expand(ExperimentSpec.model_validate(data))
+        batch = Batch.create(Store(DATA_ROOT), plan,freeze_id=args.freeze,split=args.split,
+                             evaluation_controls=controls)
         print(json.dumps(batch.read(), indent=2))
     elif args.command == 'batch-stop':
         Batch(Store(DATA_ROOT), args.batch_id).request_stop()
         print('Stop requested; unfinished native episodes will be retained as partial attempts.')
+    elif args.command in ('calibration-preview','calibration-create'):
+        from backend.app.development_calibration import DevelopmentCalibration,preview,WITNESS_ROOT
+        witness=args.witness_root or WITNESS_ROOT
+        if args.command=='calibration-preview':
+            result=preview(witness)
+        else:
+            store=Store(args.data_root or DATA_ROOT)
+            calibration=DevelopmentCalibration.create(store,witness)
+            plan=calibration.plan()
+            batch=Batch.create(store,plan,split='development',calibration_id=calibration.id,
+                               evaluation_controls=plan['evaluation_controls'])
+            result={'calibration_id':calibration.id,'batch_id':batch.id,'preview':plan,
+                    'execution_started':False,'individual_authorization_required':True}
+        print(json.dumps(result,indent=2))
     elif args.command in ('study-freeze','study-check'):
         from backend.app.studies import Study
         store = Store(DATA_ROOT)
@@ -140,9 +178,10 @@ def main():
         from backend.app.exports import export_study
         print(json.dumps(export_study(Store(DATA_ROOT),args.study_id,args.output),indent=2))
     elif args.command == 'batch-run':
-        batch = Batch(Store(DATA_ROOT), args.batch_id)
+        batch = Batch(Store(getattr(args,'data_root',None) or DATA_ROOT), args.batch_id)
         result = asyncio.run(batch.execute(max_jobs=args.max_jobs, technical_retries=args.technical_retries,
-                                          allow_live=args.allow_live)) if args.execute else batch.read()
+                                          allow_live=args.allow_live,authorize_job=getattr(args,'authorize_job',None),
+                                          authorization_reference=getattr(args,'authorization_reference',None))) if args.execute else batch.read()
         print(json.dumps(result, indent=2))
 
 
