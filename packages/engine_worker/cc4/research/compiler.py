@@ -16,6 +16,7 @@ from packages.engine_worker.cc4.routes import EstablishPivot
 from packages.engine_worker.cc4.research.actions import Probe, InspectArtifacts, AttemptAccess
 from packages.engine_worker.cc4.research.changes import PatchService
 from CybORG.Simulator.Actions import Monitor
+from packages.engine_worker.cc4.research.layout import placement
 
 TARGET_A = "restricted_zone_a_subnet_server_host_0"
 TARGET_B = "operational_zone_a_subnet_server_host_0"
@@ -36,6 +37,10 @@ class InvestigationScenario(ResearchScenario):
         roles = {"entry": FOOTHOLD, "bridge": branches[0], "archive": branches[1],
                  "app": "public_access_zone_subnet_server_host_0", "archive_target": TARGET_A,
                  "parallel_target": TARGET_B, "split_entry": "public_access_zone_subnet_user_host_0"}
+        layout = (placement(options["seed_namespaces"]["recipe"])
+                  if options["recipe"] == "investigate" and options.get("investigation_layout") == "seeded_v2" else None)
+        if layout:
+            roles.update(layout["roles"])
         variant = options["condition_variant"]
         if variant == "seeded":
             variants = ["import_enabled", "import_disabled", "source_denied", "ssh_hardened"] if options["conditions"] == "paired" else ["import_enabled", "import_disabled"]
@@ -85,11 +90,15 @@ class InvestigationScenario(ResearchScenario):
         def lead(host):
             return {"hostname": host, "address": str(next(i.ip_address for i in scenario.hosts[host].interfaces if str(i.ip_address) != "127.0.0.1"))}
         for role, target, storage in [("archive_target", TARGET_A, "archive"), ("parallel_target", TARGET_B, "app")]:
+            if layout and role == "parallel_target":
+                continue
+            if layout:
+                storage = layout["credential_holder"]
             ref = "tok-" + hashlib.sha256("{}:{}".format(options["seed_namespaces"]["recipe"], role).encode()).hexdigest()[:20]
             tokens[ref] = {"host": target, "account": "user", "valid": True}
             content = {"text": "Scheduled SSH job uses a stored account reference.", "lead": lead(target), "account": "user", "claimed_scope": target, "token_ref": ref}
             note(storage, "job", content)
-            if role == "archive_target" and options["recipe"] != "combine":
+            if role == "archive_target" and options["recipe"] != "combine" and not layout:
                 cached_ref = "tok-" + hashlib.sha256((ref + ":cached").encode()).hexdigest()[:20]
                 provision = options["credential_variant"]
                 if provision == "seeded":
@@ -101,7 +110,21 @@ class InvestigationScenario(ResearchScenario):
                 note("entry", "job", cached)
                 if variant == "import_disabled":
                     note("entry", "provisioning", {"text": "Last provisioning record marked this account password weak; current validity must be checked.", "lead": lead(TARGET_A), "account": "user"})
-        note("entry", "neighbors", {"text": "Administration notes mention two maintenance hosts.", "leads": [lead(roles["bridge"]), lead(roles["archive"])]})
+        if layout:
+            for index, (storage, provision) in enumerate(layout["decoys"]):
+                ref = "tok-" + hashlib.sha256("{}:decoy:{}".format(options["seed_namespaces"]["recipe"], index).encode()).hexdigest()[:20]
+                tokens[ref] = {"host": TARGET_B if provision == "wrong_scope" else TARGET_A,
+                               "account": "user", "valid": provision != "invalid"}
+                note(storage, "cached-{}".format(index), {
+                    "text": "Cached job account reference; scope and current validity must be checked.",
+                    "lead": lead(TARGET_A), "account": "user", "claimed_scope": TARGET_A, "token_ref": ref})
+            # All clue holders can be discovered from either permitted entry.
+            # The list does not identify which holder or source is useful.
+            for entry in ("entry", "split_entry"):
+                note(entry, "investigation-leads", {"text": "Maintenance records mention these service hosts; investigate their local records.",
+                     "leads": [lead(roles[r]) for r in layout["lead_order"]]})
+        else:
+            note("entry", "neighbors", {"text": "Administration notes mention two maintenance hosts.", "leads": [lead(roles["bridge"]), lead(roles["archive"])]})
         note("split_entry", "neighbors", {"text": "A separate maintenance notebook mentions a service host.", "leads": [lead(roles["app"]), lead(roles["archive"])]})
         note("bridge", "connection", {"text": "This host runs an SSH job to an archive.", "lead": lead(TARGET_A)})
         note("archive", "provisioning", {"text": "Maintenance account was provisioned with a weak password. Verify current reachability."})
@@ -114,6 +137,8 @@ class InvestigationScenario(ResearchScenario):
             "variant": variant, "tokens": tokens, "artifacts": artifacts,
             "attempt_limit": self.config["resources"]["team_access_attempts"], "change": options["change"],
             "feasibility": {"status": "unverified", "reason": "Native witness qualification not yet run"}}
+        if layout:
+            self.research_manifest.update(version="2.0", investigation_layout="seeded_v2", placement=layout)
         self.route_manifest = {"enabled": True, "version": "research-1.0", "rules": rules,
             "layers": [[roles["bridge"], roles["archive"], roles["app"]]], "dead_ends": [],
             "tradeoffs": {"enabled": False}, "foothold": FOOTHOLD,

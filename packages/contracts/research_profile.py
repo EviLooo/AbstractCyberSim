@@ -35,6 +35,8 @@ class SeedNamespaces(ResearchModel):
 class ResearchSettings(ResearchModel):
     module_version: Literal["1.0"] = "1.0"
     recipe: Literal["linear_control", "investigate", "combine", "recover"] = "investigate"
+    # Missing in historical configurations: preserve their original worlds.
+    investigation_layout: Literal["legacy_v1", "seeded_v2"] = "legacy_v1"
     conditions: Literal["single", "paired"] = "paired"
     # Fixture overrides remain researcher-only; seeded is the ordinary setting.
     condition_variant: Literal["seeded", "import_disabled", "source_denied", "import_enabled", "ssh_hardened"] = "seeded"
@@ -50,6 +52,8 @@ class ResearchSettings(ResearchModel):
 
     @model_validator(mode="after")
     def supported_recipe(self):
+        if self.recipe == "investigate" and self.investigation_layout == "seeded_v2" and self.credential_variant != "seeded":
+            raise ValueError("Seeded clue placement uses one valid credential and two decoys; credential_variant must be seeded")
         if (self.recipe == "combine") != (self.capability_coupling == "bridge_and_token"):
             raise ValueError("combine requires bridge_and_token; other recipes use separate")
         if (self.recipe == "recover") != (self.change.mode != "none"):

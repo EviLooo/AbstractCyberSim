@@ -19,18 +19,46 @@ def digest(value):
 
 class Store:
     def __init__(self, root: Path):
-        self.root = root
-        root.mkdir(parents=True, exist_ok=True)
+        self.root = root.resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, metadata TEXT NOT NULL)")
 
     def connect(self):
         return sqlite3.connect(str(self.root / "index.sqlite"))
 
-    def path(self, run_id):
+    @staticmethod
+    def validate_run_id(run_id):
         if not re.fullmatch(r"[a-f0-9]{32}", run_id):
             raise KeyError("Invalid run ID")
-        return self.root / "runs" / run_id
+
+    def contained_path(self, path):
+        if not path.resolve().is_relative_to(self.root):
+            raise ValueError('Run storage points outside its expected location')
+        return path
+
+    def location(self, metadata):
+        """Ownership determines storage; test names/IDs never become raw paths."""
+        self.validate_run_id(metadata['id'])
+        batch_id = metadata.get('batch_id')
+        if not batch_id:
+            return self.contained_path(self.root/'runs'/metadata['id'])
+        if not re.fullmatch(r'[a-f0-9]{32}', batch_id):
+            raise ValueError('Invalid experiment ID in run metadata')
+        parent = self.root/'batches'/batch_id
+        if metadata.get('test_id') is not None:
+            parent = parent/'tests'/digest(metadata['test_id'])[:24]
+        return self.contained_path(parent/'runs'/metadata['id'])
+
+    def path(self, run_id):
+        self.validate_run_id(run_id)
+        with self.connect() as db:
+            row = db.execute('SELECT metadata FROM runs WHERE id=?', (run_id,)).fetchone()
+        metadata = json.loads(row[0]) if row else {'id': run_id}
+        directory = self.location(metadata)
+        # Read compatibility for a legacy store before startup migration.
+        legacy = self.contained_path(self.root/'runs'/run_id)
+        return legacy if not directory.exists() and legacy.exists() else directory
 
     def write_json(self, path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,20 +72,87 @@ class Store:
         self.write_json(self.path(metadata["id"]) / "metadata.json", metadata)
 
     def get(self, run_id):
-        self.path(run_id)
+        self.validate_run_id(run_id)
         with self.connect() as db:
             row = db.execute("SELECT metadata FROM runs WHERE id=?", (run_id,)).fetchone()
         if row is None:
             raise KeyError("Run not found")
         return json.loads(row[0])
 
-    def list(self):
+    def list(self, *, scope='all', batch_id=None, test_id=None):
+        if scope not in ('all','standalone','experiment'):
+            raise ValueError('Choose standalone, experiment, or all runs')
         with self.connect() as db:
             rows = db.execute("SELECT metadata FROM runs ORDER BY rowid DESC").fetchall()
-        return [json.loads(r[0]) for r in rows]
+        metadata = [json.loads(r[0]) for r in rows]
+        return [m for m in metadata
+                if (scope == 'all' or bool(m.get('batch_id')) == (scope == 'experiment'))
+                and (batch_id is None or m.get('batch_id') == batch_id)
+                and (test_id is None or m.get('test_id') == test_id)]
+
+    def migrate_experiment_runs(self):
+        from backend.app.storage_migration import migrate_experiment_runs
+        return migrate_experiment_runs(self)
+
+    def run_trash_path(self, run_id):
+        return self.root / "trash" / "runs" / self.path(run_id).name
+
+    def check_run_removal(self, run_id):
+        metadata = self.get(run_id)
+        if metadata.get("batch_id") or metadata.get("freeze_id"):
+            raise ValueError("This run is part of an experiment or frozen study")
+        for path in (self.root / "studies").glob("*/freeze.json"):
+            study = json.loads(path.read_text(encoding="utf-8"))
+            if any(world.get("source_run_id") == run_id for world in study.get("worlds", [])):
+                raise ValueError("This run supplies evidence for a frozen study")
+        return metadata
+
+    def _run_locations(self, run_id):
+        directory = self.path(run_id)
+        destination = self.run_trash_path(run_id)
+        root = self.root.resolve()
+        for path in (directory, destination):
+            if path.resolve() != root.joinpath(*path.relative_to(self.root).parts):
+                raise ValueError("Run storage points outside its expected location")
+        return directory, destination
+
+    def move_run_to_trash(self, run_id):
+        directory, destination = self._run_locations(run_id)
+        if destination.exists():
+            raise ValueError("A local trash folder already exists for this run")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if directory.is_dir():
+            directory.rename(destination)
+        try:
+            with self.connect() as db:
+                db.execute("DELETE FROM runs WHERE id=?", (run_id,))
+        except Exception:
+            if destination.is_dir():
+                destination.rename(directory)
+            raise
+
+    def backfill_gate_metrics(self):
+        """Recompute additive gate counters from saved frames once per version."""
+        from backend.app.evaluation import rejection_counts
+        for metadata in self.list():
+            existing = metadata.get("metrics")
+            if not existing or existing.get("gate_metrics_version") == "1.0":
+                continue
+            paths = sorted((self.path(metadata["id"]) / "frames").glob("*.json"))
+            frames = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+            if not frames or any("actions" not in frame for frame in frames):
+                continue
+            existing.update(rejection_counts(frames))
+            self.update(metadata)
 
     def recover(self):
+        self.backfill_gate_metrics()
         for m in self.list():
+            directory = self.path(m["id"])
+            trashed = self.run_trash_path(m["id"])
+            if not directory.exists() and trashed.is_dir():
+                directory, trashed = self._run_locations(m["id"])
+                trashed.rename(directory)
             if m["status"] not in ["completed", "stopped", "errored", "interrupted"]:
                 self.interrupt(m['id'], 'service_restart')
 
@@ -115,6 +210,7 @@ class Store:
     def csv(self, metadata=None):
         output = io.StringIO()
         fields = ["id", "name", "status", "architecture", "workers", "world_id", "purpose", "manual_intervention", "tick", "termination_reason", "success", "charged_tokens", "invalid_actions", "duplicate_actions", "message_delivered", "message_dropped", "mission_formula_version", "mission_hold_ticks", "mission_best_hold_ticks", "mission_resets", "objective_resets", "mission_deadline_tick", "scripted_policy", "decision_formula_version", "multiple_candidate_decisions", "changed_state_decisions", "completed_failed_actions", "source_switches"]
+        fields += ['organization_rejections','private_evidence_rejections','gate_rejections','decision_attempts','rejected_decisions_total','gate_metrics_version']
         fields += ['profile','freeze_id','split','causal_world_hash','batch_id','job_id','attempt_id',
                    'research_formula_version','restricted_completion_ticks','completion_censored',
                    'admitted_access_attempts','completed_access_attempts','partial_access_attempts',

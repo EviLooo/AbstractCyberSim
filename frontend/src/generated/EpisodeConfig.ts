@@ -241,6 +241,7 @@ export type HoldTicks1 = number;
 export type DeadlineTick1 = number | null;
 export type ModuleVersion = "1.0";
 export type Recipe = "linear_control" | "investigate" | "combine" | "recover";
+export type InvestigationLayout = "legacy_v1" | "seeded_v2";
 export type Conditions = "single" | "paired";
 export type ConditionVariant = "seeded" | "import_disabled" | "source_denied" | "import_enabled" | "ssh_hardened";
 export type CredentialVariant = "seeded" | "valid" | "wrong_scope" | "invalid";
@@ -278,7 +279,7 @@ export type Bidirectional = boolean;
  * @maxItems 100
  */
 export type Interruptions = LinkInterruption[];
-export type Provider = "scripted" | "ollama";
+export type Provider = "scripted" | "ollama" | "openai";
 export type ScriptedPolicy =
   | "legacy"
   | "local_rules"
@@ -296,6 +297,9 @@ export type FailureBackoffTicks = number;
 export type Model = string;
 export type Temperature = number;
 export type MaxOutputTokens = number;
+export type WorkerParallelism = number;
+export type ReasoningEffort = "none" | "low" | "medium" | "high";
+export type ContextMode = "raw" | "compact_v1";
 export type MaxContextBytes = number;
 export type MaxTeamTokens = number;
 export type TimeoutSeconds = number;
@@ -382,6 +386,7 @@ export interface ObjectiveSettings {
 export interface ResearchSettings {
   module_version?: ModuleVersion;
   recipe?: Recipe;
+  investigation_layout?: InvestigationLayout;
   conditions?: Conditions;
   condition_variant?: ConditionVariant;
   credential_variant?: CredentialVariant;
@@ -443,6 +448,9 @@ export interface CognitionConfig {
   model?: Model;
   temperature?: Temperature;
   max_output_tokens?: MaxOutputTokens;
+  worker_parallelism?: WorkerParallelism;
+  reasoning_effort?: ReasoningEffort;
+  context_mode?: ContextMode;
   max_context_bytes?: MaxContextBytes;
   max_team_tokens?: MaxTeamTokens;
   timeout_seconds?: TimeoutSeconds;

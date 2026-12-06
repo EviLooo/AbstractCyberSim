@@ -129,7 +129,7 @@ class SearchSettings(StrictModel):
 
 
 class CognitionConfig(StrictModel):
-    provider: Literal["scripted", "ollama"] = "scripted"
+    provider: Literal["scripted", "ollama", "openai"] = "scripted"
     scripted_policy: Literal["legacy", "local_rules", "local_replan", "local_search", "fixed_workflow", "evidence_controller", "observed_planner"] = "legacy"
     search: SearchSettings = Field(default_factory=SearchSettings)
     action_retry_limit: int = Field(default=2, ge=1, le=20)
@@ -137,7 +137,10 @@ class CognitionConfig(StrictModel):
     model: str = Field(default="", max_length=120)
     # Endpoint is service-local configuration, never a user-supplied URL.
     temperature: float = Field(default=0, ge=0, le=2)
-    max_output_tokens: int = Field(default=512, ge=64, le=4096)
+    max_output_tokens: int = Field(default=512, ge=64, le=32768)
+    worker_parallelism: int = Field(default=4, ge=1, le=16)
+    reasoning_effort: Literal["none", "low", "medium", "high"] = "none"
+    context_mode: Literal["raw", "compact_v1"] = "compact_v1"
     max_context_bytes: int = Field(default=24000, ge=4000, le=128000)
     max_team_tokens: int = Field(default=40000, ge=1000, le=10000000)
     timeout_seconds: int = Field(default=60, ge=1, le=300)
@@ -148,6 +151,10 @@ class CognitionConfig(StrictModel):
             raise ValueError("Select a scripted policy only with the scripted provider")
         if self.provider == "ollama" and not self.model.strip():
             raise ValueError("Choose an installed Ollama model before creating a run")
+        if self.provider == "openai" and self.reasoning_effort != "none" and not self.model.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
+            raise ValueError("This model does not support the reasoning setting. Select Off or a reasoning model.")
+        if self.provider == "openai" and not self.model.strip():
+            raise ValueError("Enter an OpenAI model name before creating a run")
         return self
 
 
@@ -272,7 +279,7 @@ class ExperimentSpec(StrictModel):
             if len(set(values)) != len(values):
                 raise ValueError(f"Repeated values in {name}")
         if any(x < 1 or x > 8 for x in self.worker_counts):
-            raise ValueError("Worker count must be 1–8")
+            raise ValueError("Worker count must be 1â€“8")
         if any(x < 0 or x >= 2**32 for x in self.world_seeds):
             raise ValueError("Invalid world seed")
         if any(x < 0 or x > 100 for x in self.delays):

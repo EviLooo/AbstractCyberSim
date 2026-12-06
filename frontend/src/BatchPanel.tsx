@@ -27,7 +27,7 @@ export default function BatchPanel({spec}:{spec:string}) {
     return()=>clearInterval(timer);
   },[queue?.id,queue?.status]);
   return <section className="editor-panel"><div className="panel-heading"><h2>Saved sequential queue</h2><span>Explicit scripted execution</span></div>
-    <p>Saving validates the jobs and starts nothing. A stopped episode restarts as a new recorded attempt; replay never resumes native state.</p>
+    <p>Saving checks the run list without starting it. A stopped run restarts as a new attempt; replay only reads the saved history.</p>
     <label className="field">Frozen study ID (empty for software checks)<input aria-label="Frozen study ID" value={freezeId} onChange={e=>setFreezeId(e.target.value.trim())}/></label>
     <label className="field">Frozen split<select aria-label="Frozen split" value={split} onChange={e=>setSplit(e.target.value)}><option value="development">Development</option><option value="validation">Validation</option><option value="test">Test</option></select></label>
     <button className="secondary" disabled={busy||queue?.status==='running'} onClick={()=>perform(async()=>{setQueue(await request('/batches'+(freezeId?'?freeze_id='+encodeURIComponent(freezeId)+'&split='+split:''),'POST',JSON.parse(spec)));setConfirmed(false);})}>Save queue without running</button>
@@ -39,6 +39,6 @@ export default function BatchPanel({spec}:{spec:string}) {
       <div className="editor-footer"><button className="primary" disabled={busy||!confirmed||queue.status==='running'||queue.status==='completed'} onClick={()=>perform(async()=>{await request('/batches/'+queue.id+'/execute','POST',{confirm_execution:true,max_jobs:limit,technical_retries:0});setQueue({...queue,status:'running'});setConfirmed(false);})}>Execute / resume scheduling</button>
       <button className="secondary" disabled={busy||queue.status!=='running'} onClick={()=>perform(async()=>{await request('/batches/'+queue.id+'/stop','POST');})}>Stop after current boundary</button></div>
       <details><summary>Saved job and attempt records</summary><pre>{JSON.stringify(queue,null,2)}</pre></details></>}
-    {error&&<p className="error-text">{error}</p>}<p className="field-hint">Ordinary mission failure is retained. The UI does not retry it or make live model calls. Research studies and model execution need separate authorization and qualification.</p>
+    {error&&<p className="error-text">{error}</p>}<p className="field-hint">Failed missions stay in the results. This older queue panel only runs programmed agents. Use the experiment planner to configure model-based comparisons.</p>
   </section>;
 }

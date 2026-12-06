@@ -12,7 +12,7 @@ from tests.research.helpers import config
 
 @pytest.mark.engine
 @pytest.mark.parametrize('kind,reason,calls', [('refusal','provider_refusal',1),
-                         ('invalid','invalid_decision',2),('context','context_limit',0),
+                         ('invalid','invalid_decision',1),('context','context_limit',0),
                          ('budget','token_budget',0),('transport','runtime_error',1)])
 def test_provider_outcome_is_not_a_retryable_engine_error(tmp_path,monkeypatch,kind,reason,calls):
     requests=[]

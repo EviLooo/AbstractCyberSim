@@ -61,12 +61,27 @@ export default function Network({ frame, run, view, mode, onSelect }: { frame: F
     instance.on('tap', 'node', event => { if (!event.target.hasClass('zone')) onSelect(event.target.id()); });
     cy.current = instance;
     previousKey.current = layoutKey;
+    let width=container.current.clientWidth, height=container.current.clientHeight;
+    const resize=new ResizeObserver(()=>{
+      if(!container.current || instance.destroyed())return;
+      const nextWidth=container.current.clientWidth, nextHeight=container.current.clientHeight;
+      if(nextWidth===width && nextHeight===height)return;
+      width=nextWidth;height=nextHeight;
+      instance.resize();instance.fit(undefined,25);
+      if(instance.zoom()>1.2){instance.zoom(1.2);instance.center();}
+    });
+    resize.observe(container.current);
     return () => {
+      resize.disconnect();
       const positions = new Map<string, cytoscape.Position>();
       instance.nodes().forEach(node => { if (!node.isParent()) positions.set(node.id(), { ...node.position() }); });
       remembered.current = { zoom: instance.zoom(), pan: { ...instance.pan() }, positions };
       instance.destroy(); cy.current = null;
     };
   }, [frame, run.id, run.architecture, mode, view, onSelect]);
-  return <div className="graph" ref={container} aria-label={mode === 'network' ? 'CybORG network graph' : 'Agent communication graph'}/>;
+  return <div className="map-stage"><div className="graph" ref={container} aria-label={mode === 'network' ? 'CybORG network graph' : 'Agent communication graph'}/><button className="map-fit" onClick={()=>{
+    const instance=cy.current;if(!instance)return;
+    instance.resize();instance.fit(undefined,25);
+    if(instance.zoom()>1.2){instance.zoom(1.2);instance.center();}
+  }}>Fit map</button></div>;
 }
