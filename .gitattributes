@@ -2,3 +2,5 @@
 *.png binary
 *.pdf binary
 *.zip binary
+/packages/contracts/schemas/EpisodeConfig.json text eol=crlf
+/packages/contracts/schemas/ExperimentSpec.json text eol=crlf
