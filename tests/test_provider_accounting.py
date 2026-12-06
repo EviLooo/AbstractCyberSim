@@ -26,7 +26,7 @@ def test_explicit_refusal_keeps_known_cost_and_has_no_repair(tmp_path, monkeypat
 from packages.contracts.models import CognitionConfig
 
 
-def test_bad_json_raises_invalid_decision_without_retry(tmp_path, monkeypatch):
+def test_bad_json_stops_after_one_correction(tmp_path, monkeypatch):
     """Bad JSON from provider is NOT retried — raises InvalidDecision immediately."""
     class Response:
         def raise_for_status(self):
@@ -51,9 +51,9 @@ def test_bad_json_raises_invalid_decision_without_retry(tmp_path, monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", Client)
     cognition = Cognition(CognitionConfig(provider="ollama", model="fixture"), tmp_path / "transcript.jsonl")
     # Bad JSON → wrapped as InvalidDecision immediately (no retry).
-    with pytest.raises(InvalidDecision, match="unparseable JSON"):
+    with pytest.raises(InvalidDecision, match="after correction"):
         asyncio.run(cognition.worker("Red_0", {"actor": "Red_0", "native": {"known": {}}}, {"action": "Sleep"}))
-    assert cognition.calls == 1 and cognition.failures == 1
+    assert cognition.calls == 2 and cognition.failures == 2
 
 
 def test_sanitize_proposal_fixes_cross_field_violations():
@@ -301,6 +301,166 @@ def test_openai_missing_key_refusal_and_incomplete_handling(tmp_path, monkeypatc
         asyncio.run(cognition.worker("Red_0", {}, {"action": "Sleep"}))
     assert cognition.used == 40 and cognition.refusals == 1 and cognition.unknown_usage == 0
 
-    with pytest.raises(RuntimeError, match="max_output_tokens"):
+    responses.append(dict(responses[-1]))
+    with pytest.raises(InvalidDecision, match="max_output_tokens"):
         asyncio.run(cognition.worker("Red_0", {}, {"action": "Sleep"}))
-    assert cognition.used == 110 and cognition.unknown_usage == 0
+    assert cognition.used == 180 and cognition.unknown_usage == 0
+
+@pytest.mark.parametrize("role", ["worker", "coordinator"])
+def test_invalid_credential_gets_one_charged_correction(tmp_path, monkeypatch, role):
+    requests = []
+    replies = [
+        {"action": "AttemptAccess", "method": "credential_login",
+         "target": "fixture", "token_ref": None},
+        {"action": "Sleep"},
+    ]
+    class Response:
+        def __init__(self, answer):
+            self.answer = answer
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {"message": {"content": json.dumps(self.answer)},
+                    "prompt_eval_count": 10, "eval_count": 4}
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+        async def post(self, *args, **kwargs):
+            requests.append(kwargs["json"])
+            reply = replies[len(requests)-1]
+            return Response(reply if role == "worker" else {"Red_0": reply})
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    cognition = Cognition(CognitionConfig(provider="ollama",model="fixture"),
+                          tmp_path/"transcript.jsonl")
+    if role == "worker":
+        result = asyncio.run(cognition.worker("Red_0", {"actor": "Red_0"}, {"action": "Sleep"}))
+        assert result["action"] == "Sleep"
+    else:
+        result = asyncio.run(cognition.coordinator(
+            {"workers": ["Red_0"], "delivered_reports": []}, {}))
+        assert result["Red_0"]["proposal"]["action"] == "Sleep"
+    assert cognition.calls == 2 and cognition.used == 28
+    actor = "Red_0" if role == "worker" else "Coordinator"
+    assert cognition.actor_usage[actor]["repair_calls"] == 1
+    from backend.app.context import expand_context
+    original, correction = [
+        expand_context(json.loads(r["messages"][1]["content"])) for r in requests]
+    repair = correction.pop("format_repair")
+    assert correction == original
+    assert "token reference" in repair["error"]
+    audit = [json.loads(line) for line in
+             cognition.path.with_name("decision-validation.jsonl").read_text().splitlines()]
+    assert [a["valid"] for a in audit] == [False, True]
+
+
+def test_luna_request_parameters(tmp_path, monkeypatch):
+    captured = []
+    class Response:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {"status": "completed", "output": [
+                {"type": "message", "content": [
+                    {"type": "output_text", "text": '{"action":"Sleep"}'}]}],
+                "usage": {"input_tokens": 10, "output_tokens": 4}}
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+        async def post(self, *args, **kwargs):
+            captured.append(kwargs["json"])
+            return Response()
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+    cognition = Cognition(CognitionConfig(provider="openai", model="gpt-6-luna"),
+                          tmp_path / "transcript.jsonl")
+    result = asyncio.run(cognition.worker("Red_0", {}, {"action": "Sleep"}))
+    assert result["action"] == "Sleep"
+    assert "temperature" not in captured[0]
+    assert captured[0]["reasoning"] == {"effort": "none"}
+
+
+def test_output_limit_uses_bounded_correction(tmp_path, monkeypatch):
+    captured = []
+    class Response:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            if len(captured) == 1:
+                return {"status": "incomplete",
+                        "incomplete_details": {"reason": "max_output_tokens"},
+                        "usage": {"input_tokens": 10, "output_tokens": 512}}
+            return {"status": "completed", "output": [
+                {"type": "message", "content": [
+                    {"type": "output_text", "text": '{"action":"Sleep"}'}]}],
+                    "usage": {"input_tokens": 10, "output_tokens": 4}}
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+        async def post(self, *args, **kwargs):
+            captured.append(kwargs["json"])
+            return Response()
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+    cognition = Cognition(CognitionConfig(provider="openai", model="gpt-6-luna"),
+                          tmp_path / "transcript.jsonl")
+    result = asyncio.run(cognition.worker("Red_0", {}, {"action": "Sleep"}))
+    assert result["action"] == "Sleep"
+    assert cognition.calls == 2 and cognition.used == 536
+    assert cognition.actor_usage["Red_0"]["repair_calls"] == 1
+
+
+@pytest.mark.parametrize("provider", ["openai", "ollama"])
+@pytest.mark.parametrize("effort", ["none", "low", "medium", "high"])
+def test_reasoning_setting_is_sent_and_usage_counted(tmp_path, monkeypatch, provider, effort):
+    captured = []
+    class Response:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            if provider == "openai":
+                return {"status": "completed", "output": [
+                    {"type": "message", "content": [
+                        {"type": "output_text", "text": '{"action":"Sleep"}'}]}],
+                    "usage": {"input_tokens": 10, "output_tokens": 20,
+                              "output_tokens_details": {"reasoning_tokens": 15}}}
+            return {"message": {"content": '{"action":"Sleep"}'},
+                    "prompt_eval_count": 10, "eval_count": 20}
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *args):
+            pass
+        async def post(self, *args, **kwargs):
+            captured.append(kwargs["json"])
+            return Response()
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+    cognition = Cognition(CognitionConfig(provider=provider, model="gpt-6-luna",
+        reasoning_effort=effort, max_output_tokens=4096), tmp_path/"transcript.jsonl")
+    asyncio.run(cognition.worker("Red_0", {}, {"action": "Sleep"}))
+    if provider == "openai":
+        assert captured[0]["reasoning"] == {"effort": effort}
+    else:
+        assert captured[0]["think"] == (effort != "none")
+    assert cognition.used == 30
+    record = json.loads(cognition.path.read_text())
+    assert record["reasoning_effort"] == effort
+
+
+def test_nonreasoning_model_rejects_reasoning_setting():
+    with pytest.raises(ValueError, match="does not support"):
+        CognitionConfig(provider="openai", model="gpt-4.1-mini", reasoning_effort="low")

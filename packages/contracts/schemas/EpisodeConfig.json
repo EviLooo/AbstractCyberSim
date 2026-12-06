@@ -165,10 +165,37 @@
         },
         "max_output_tokens": {
           "default": 512,
-          "maximum": 4096,
+          "maximum": 32768,
           "minimum": 64,
           "title": "Max Output Tokens",
           "type": "integer"
+        },
+        "worker_parallelism": {
+          "default": 4,
+          "maximum": 16,
+          "minimum": 1,
+          "title": "Worker Parallelism",
+          "type": "integer"
+        },
+        "reasoning_effort": {
+          "default": "none",
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Reasoning Effort",
+          "type": "string"
+        },
+        "context_mode": {
+          "default": "compact_v1",
+          "enum": [
+            "raw",
+            "compact_v1"
+          ],
+          "title": "Context Mode",
+          "type": "string"
         },
         "max_context_bytes": {
           "default": 24000,
@@ -498,6 +525,15 @@
             "recover"
           ],
           "title": "Recipe",
+          "type": "string"
+        },
+        "investigation_layout": {
+          "default": "legacy_v1",
+          "enum": [
+            "legacy_v1",
+            "seeded_v2"
+          ],
+          "title": "Investigation Layout",
           "type": "string"
         },
         "conditions": {

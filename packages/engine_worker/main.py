@@ -48,12 +48,29 @@ def main():
                     import CybORG
                     if profile in ("enterprise_cc4", "enterprise_cc4_research") and not Path(CybORG.__file__).resolve().is_relative_to(checkout.resolve()):
                         raise ValueError("Simulator import did not come from the configured checkout")
-                    result = {"version": "1.0", "python": platform.python_version(), "gym": gym.__version__, "numpy": numpy.__version__, "engine_commit": subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], universal_newlines=True).strip(), "capabilities": [profile, "joint_step", "verified_intel", "snapshot"], "upstream_dirty": bool(subprocess.check_output(["git", "-C", str(checkout), "status", "--porcelain"], universal_newlines=True).strip())}
+                    result = {"version": "1.0", "python": platform.python_version(), "gym": gym.__version__, "numpy": numpy.__version__, "engine_commit": subprocess.check_output(["git", "-C", str(checkout), "rev-parse", "HEAD"], universal_newlines=True).strip(), "capabilities": [profile, "joint_step", "verified_intel", "snapshot", "checkpoint"], "upstream_dirty": bool(subprocess.check_output(["git", "-C", str(checkout), "status", "--porcelain"], universal_newlines=True).strip())}
                 elif method == "create":
                     result = runtime.create(params["config"])
                 elif method == "qualify" and profile == "enterprise_cc4_research":
                     from packages.engine_worker.cc4.research.qualification import qualify
                     result = qualify(params["config"])
+                elif method == "checkpoint":
+                    import cloudpickle
+                    import random
+                    target = Path(params["path"])
+                    temporary = target.with_suffix(".tmp")
+                    with temporary.open("wb") as output:
+                        cloudpickle.dump((runtime, random.getstate(), numpy.random.get_state()), output)
+                    temporary.replace(target)
+                    result = {"saved": True}
+                elif method == "restore_checkpoint":
+                    import cloudpickle
+                    import random
+                    with Path(params["path"]).open("rb") as source:
+                        runtime, python_rng, numpy_rng = cloudpickle.load(source)
+                    random.setstate(python_rng)
+                    numpy.random.set_state(numpy_rng)
+                    result = {"restored": True}
                 elif method == "step":
                     result = runtime.step(params["proposals"])
                 elif method == "ingest_intel":

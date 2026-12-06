@@ -15,7 +15,7 @@ def profiles():
         "targets": ["restricted_zone_a_subnet_server_host_0"], "defender": "monitor"}})
     research = EpisodeConfig.model_validate({"schema_version": "2.0", "name": "Investigative research demo",
         "scenario": {"profile": "enterprise_cc4_research", "world_seed": 100, "targets": ["restricted_zone_a_subnet_server_host_0"],
-                     "research": {}, "cc4": {"addon_services": 0}},
+                     "research": {"investigation_layout": "seeded_v2"}, "cc4": {"addon_services": 0}},
         "cognition": {"scripted_policy": "evidence_controller"}, "schedule": {"max_ticks": 180}})
     return [
         {"id": "enterprise_legacy", "name": "Enterprise · legacy Scenario2", "targets": list(LEGACY_TARGETS),

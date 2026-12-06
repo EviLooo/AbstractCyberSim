@@ -27,7 +27,10 @@ def source_fingerprint():
     return digest({str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(paths)})
 
 
-class Run:
+from backend.app.checkpoints import CheckpointRun
+
+
+class Run(CheckpointRun):
     def __init__(self, config, store, *, ownership=None):
         config = config.model_copy(deep=True)
         self.config, self.store = config, store
@@ -88,6 +91,7 @@ class Run:
                 self.meta.update(status="errored", termination_reason="unverified_world",
                     error="Research world is unverified; excluded from evaluation. See qualification.json")
             self.persist(result)
+            await self.save_checkpoint()
             if excluded:
                 raise ValueError(self.meta["error"])
         except BaseException as exc:
@@ -195,6 +199,18 @@ class Run:
                             self.bus.enqueue("Coordinator", [actor], "assignment", task, task["evidence_ids"], tick)
                 proposals = {}
                 organization_rejections = {}
+                requests = []
+                assignments = {}
+                parallel = self.config.cognition.provider == "openai"
+                tick_budget = self.budget()
+
+                def accept(actor, proposed, assigned):
+                    if self.config.team.architecture == "hierarchy" and proposed["action"] != "Sleep" and key(proposed) != key(assigned):
+                        organization_rejections[actor] = {"proposal": proposed, "gate_rejection": "organization", "rejection": "Hierarchy worker action does not match a locally eligible delivered assignment"}
+                        proposals[actor] = {"action": "Sleep", "rationale": "Organization gateway rejected an unassigned action"}
+                    else:
+                        proposals[actor] = proposed
+
                 for actor in self.actors:
                     memory = self.memory[actor]
                     if memory.view.get("pending_action"):
@@ -203,16 +219,22 @@ class Run:
                     preferred = self.organization.preferred(memory, tick)
                     if actor in overrides:
                         proposals[actor] = overrides[actor]
+                        continue
+                    view = memory.public_view(self.mission(), copy.deepcopy(tick_budget) if parallel else self.budget())
+                    view["eligible_candidates"] = candidates(memory)
+                    assigned = self.organization.assigned(memory, tick) if self.config.scenario.research and self.config.team.architecture == 'hierarchy' else preferred
+                    if parallel:
+                        requests.append((actor, copy.deepcopy(view), copy.deepcopy(preferred)))
+                        assignments[actor] = copy.deepcopy(assigned)
                     else:
-                        view = memory.public_view(self.mission(), self.budget())
-                        view["eligible_candidates"] = candidates(memory)
                         proposed = await self.cognition.worker(actor, view, preferred)
-                        assigned = self.organization.assigned(memory, tick) if self.config.scenario.research and self.config.team.architecture == 'hierarchy' else preferred
-                        if self.config.team.architecture == "hierarchy" and proposed["action"] != "Sleep" and key(proposed) != key(assigned):
-                            organization_rejections[actor] = {"proposal": proposed, "rejection": "Hierarchy worker action does not match a locally eligible delivered assignment"}
-                            proposals[actor] = {"action": "Sleep", "rationale": "Organization gateway rejected an unassigned action"}
-                        else:
-                            proposals[actor] = proposed
+                        accept(actor, proposed, assigned)
+                if requests:
+                    results = await self.cognition.workers(requests)
+                    for actor, _, _ in requests:
+                        accept(actor, results[actor], assignments[actor])
+                # Gate and submit in actor order, independent of response timing.
+                proposals = {actor: proposals[actor] for actor in self.actors}
                 suppressed = []
                 decisions = copy.deepcopy(self.organization.decisions)
                 for actor, trace in decisions.items():
@@ -233,7 +255,7 @@ class Run:
                         visible = {r["evidence_id"] for r in memory.research_evidence} | set(memory.evidence_ids())
                         available = available and set(proposal["basis_evidence_ids"]) <= visible
                     if not available:
-                        organization_rejections[actor] = {"proposal": proposal, "rejection": "Target/service evidence has not been delivered to this worker", "preconditions": {"private_evidence_available": False}}
+                        organization_rejections[actor] = {"proposal": proposal, "gate_rejection": "private_evidence", "rejection": "Target/service evidence has not been delivered to this worker", "preconditions": {"private_evidence_available": False}}
                         proposals[actor] = {"action": "Sleep", "rationale": "Private evidence gateway rejected unavailable information"}
                 if self.config.scenario.research and self.config.team.architecture == "swarm":
                     for actor, proposal in list(proposals.items()):
@@ -286,13 +308,14 @@ class Run:
                 elif self.meta["status"] != "running":
                     self.meta["status"] = "paused"
                 self.persist(result)
+                await self.save_checkpoint()
                 if reason:
                     await self.engine.close()
                 return self.meta
             except BaseException as exc:
                 ordinary = isinstance(exc, (BudgetExceeded, ProviderRefusal, InvalidDecision, ContextExceeded))
                 reason = 'token_budget' if isinstance(exc,BudgetExceeded) else 'provider_refusal' if isinstance(exc,ProviderRefusal) else 'invalid_decision' if isinstance(exc,InvalidDecision) else 'context_limit' if isinstance(exc,ContextExceeded) else 'cancelled' if isinstance(exc,asyncio.CancelledError) else 'runtime_error'
-                self.meta.update(status="completed" if ordinary else "errored", termination_reason=reason,
+                self.meta.update(status="completed" if ordinary and not isinstance(exc, InvalidDecision) else "errored", termination_reason=reason,
                                  error=str(exc), error_type=type(exc).__name__, updated_at=now())
                 self.meta["metrics"] = metrics(self.frames, self.cognition.summary(), self.config.schedule.max_ticks, self.meta.get("termination_reason"))
                 self.store.event(self.id, {"type": "error", "tick": tick, "message": str(exc), "cognition": self.cognition.summary()})
@@ -368,6 +391,32 @@ class RunManager:
             run = Run(config, self.store)
             self.live[run.id] = run
             await run.initialize()
+            return run.meta
+
+    async def resume(self, run_id, tick=None):
+        from packages.contracts.models import EpisodeConfig
+        async with self.create_lock:
+            parent = self.store.get(run_id)
+            live = self.live.get(run_id)
+            if parent["status"] == "running" or (live and live.lock.locked()):
+                raise ValueError("Pause the source run before branching")
+            if sum(r.meta["status"] not in TERMINAL for r in self.live.values()) >= 4:
+                raise ValueError("Four live runs already exist")
+            tick = parent.get("checkpoint_tick") if tick is None else tick
+            if tick is None:
+                raise ValueError("This historical run has no execution checkpoints")
+            config = EpisodeConfig.model_validate_json(
+                (self.store.path(run_id) / "config.json").read_text())
+            run = Run(config, self.store)
+            try:
+                await run.restore_checkpoint(parent, tick)
+            except BaseException as exc:
+                run.meta.update(status="errored", termination_reason="checkpoint_restore_error",
+                                error=str(exc))
+                self.store.update(run.meta)
+                await run.engine.close()
+                raise
+            self.live[run.id] = run
             return run.meta
 
     def get(self, run_id):

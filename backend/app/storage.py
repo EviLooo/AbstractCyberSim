@@ -131,7 +131,22 @@ class Store:
                 destination.rename(directory)
             raise
 
+    def backfill_gate_metrics(self):
+        """Recompute additive gate counters from saved frames once per version."""
+        from backend.app.evaluation import rejection_counts
+        for metadata in self.list():
+            existing = metadata.get("metrics")
+            if not existing or existing.get("gate_metrics_version") == "1.0":
+                continue
+            paths = sorted((self.path(metadata["id"]) / "frames").glob("*.json"))
+            frames = [json.loads(path.read_text(encoding="utf-8")) for path in paths]
+            if not frames or any("actions" not in frame for frame in frames):
+                continue
+            existing.update(rejection_counts(frames))
+            self.update(metadata)
+
     def recover(self):
+        self.backfill_gate_metrics()
         for m in self.list():
             directory = self.path(m["id"])
             trashed = self.run_trash_path(m["id"])
@@ -195,6 +210,7 @@ class Store:
     def csv(self, metadata=None):
         output = io.StringIO()
         fields = ["id", "name", "status", "architecture", "workers", "world_id", "purpose", "manual_intervention", "tick", "termination_reason", "success", "charged_tokens", "invalid_actions", "duplicate_actions", "message_delivered", "message_dropped", "mission_formula_version", "mission_hold_ticks", "mission_best_hold_ticks", "mission_resets", "objective_resets", "mission_deadline_tick", "scripted_policy", "decision_formula_version", "multiple_candidate_decisions", "changed_state_decisions", "completed_failed_actions", "source_switches"]
+        fields += ['organization_rejections','private_evidence_rejections','gate_rejections','decision_attempts','rejected_decisions_total','gate_metrics_version']
         fields += ['profile','freeze_id','split','causal_world_hash','batch_id','job_id','attempt_id',
                    'research_formula_version','restricted_completion_ticks','completion_censored',
                    'admitted_access_attempts','completed_access_attempts','partial_access_attempts',

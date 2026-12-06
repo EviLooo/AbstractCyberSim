@@ -50,6 +50,8 @@ function ConfigurationSummary({ config }: { config: EpisodeConfig }) {
       <SettingsGroup title="Team and decisions" rows={[
         ['Organization', architectureNames[team.architecture]],
         ['Workers', team.workers],
+        !isScripted ? ['Reasoning', cognition.reasoning_effort ?? 'none'] : null,
+        cognition.provider === 'openai' ? ['Parallel worker calls', cognition.worker_parallelism ?? 4] : null,
         ['Decision source', isScripted ? 'Programmed rules' : provider],
         [isScripted ? 'Policy' : 'Model', isScripted ? label(cognition.scripted_policy) : cognition.model || 'Unspecified'],
       ]}/>

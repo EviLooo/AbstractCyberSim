@@ -15,6 +15,12 @@ BENCHMARKS = {
 # These descriptions refer to the actual counters in evaluation.py,
 # research_metrics.py, diagnostics.py, and providers.py. Raw keys stay stable.
 METRIC_HELP = {
+    'organization_rejections': 'Worker proposals blocked by the organization gate before native execution.',
+    'private_evidence_rejections': 'Worker proposals blocked because required evidence was unavailable locally.',
+    'gate_rejections': 'Organization and private-evidence gate rejections combined.',
+    'decision_attempts': 'Non-wait proposals submitted or blocked by a pre-submission gate.',
+    'rejected_decisions_total': 'All rejected non-wait decisions, including native checks and pre-submission gates, counted once.',
+
     'attempted_actions': 'New non-wait actions submitted by agents, including rejected actions.',
     'invalid_actions': 'Submitted non-wait actions rejected by the action checks.',
     'invalid_rate': 'The share of submitted non-wait actions rejected by the action checks.',
@@ -68,6 +74,12 @@ METRIC_HELP = {
 }
 
 METRIC_LABELS = {
+    'organization_rejections':'Organization gate rejections',
+    'private_evidence_rejections':'Private evidence gate rejections',
+    'gate_rejections':'Pre-submission rejections',
+    'decision_attempts':'Decision attempts',
+    'rejected_decisions_total':'All rejected decisions',
+
     'attempted_actions':'Actions submitted', 'invalid_actions':'Actions rejected', 'invalid_rate':'Share of actions rejected',
     'duplicate_actions':'Repeated actions on the same target', 'message_delivered':'Messages delivered',
     'message_dropped':'Messages lost or expired', 'message_pending':'Messages still waiting',

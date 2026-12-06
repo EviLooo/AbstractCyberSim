@@ -7,6 +7,39 @@ from backend.app.storage import digest
 from packages.contracts.models import EpisodeConfig
 
 
+
+def rejection_counts(frames):
+    """Native submissions and pre-submission gates are separate stages."""
+    gates = {"organization": 0, "private_evidence": 0}
+    native_invalid = 0
+    attempts = 0
+    for frame in frames[1:]:
+        for action in frame["actions"]:
+            if action["proposal"]["action"] == "Sleep":
+                continue
+            stage = action.get("gate_rejection")
+            reason = action.get("rejection") or ""
+            # Compatibility with historical frames created before explicit tags.
+            if stage is None and not action["valid"]:
+                if reason.startswith("Hierarchy worker action does not match"):
+                    stage = "organization"
+                elif reason.startswith("Target/service evidence has not been delivered"):
+                    stage = "private_evidence"
+            gated = not action["valid"] and stage in gates
+            if gated:
+                gates[stage] += 1
+            elif action.get("submitted", True) and not action["valid"]:
+                native_invalid += 1
+            if gated or action.get("submitted", True):
+                attempts += 1
+    return {"gate_metrics_version": "1.0",
+            "organization_rejections": gates["organization"],
+            "private_evidence_rejections": gates["private_evidence"],
+            "gate_rejections": sum(gates.values()),
+            "decision_attempts": attempts,
+            "rejected_decisions_total": native_invalid + sum(gates.values())}
+
+
 def metrics(frames, cognition, horizon=None, termination_reason=None):
     actions = [a for f in frames[1:] for a in f["actions"] if a["proposal"]["action"] != "Sleep" and a.get("submitted", True)]
     duplicate = 0
@@ -17,6 +50,7 @@ def metrics(frames, cognition, horizon=None, termination_reason=None):
     invalid = sum(not a["valid"] for a in actions)
     success_tick = next((f["tick"] for f in frames if f["score"]["mission_success"]), None)
     result = {"formula_version": "1.0", "success": frames[-1]["score"]["mission_success"], "success_tick": success_tick, "time_to_success_censored": success_tick is None, "attempted_actions": len(actions), "invalid_actions": invalid, "invalid_rate": invalid / len(actions) if actions else None, "duplicate_actions": duplicate, "message_delivered": sum(m["status"] == "delivered" for m in messages), "message_dropped": sum(m["status"].startswith("dropped") or m["status"] == "expired" for m in messages), "message_pending": sum(m["status"] == "pending" for m in messages), **cognition}
+    result.update(rejection_counts(frames))
     mission = frames[-1]["score"].get("mission")
     if mission:
         result.update(mission_formula_version="1.0", mission_hold_ticks=mission["hold_ticks"],
@@ -70,7 +104,7 @@ def compare_runs(metadata, ids):
         return compare_research(selected)
     eligible, excluded = [], []
     for m in selected:
-        if m["status"] != "completed" or m["manual_intervention"] or m["purpose"] != "evaluation" or m.get("metrics", {}).get("unknown_usage_calls", 0):
+        if m.get("resumed") or m["status"] != "completed" or m["manual_intervention"] or m["purpose"] != "evaluation" or m.get("metrics", {}).get("unknown_usage_calls", 0):
             excluded.append({"id": m["id"], "reason": "Requires completed, non-intervened evaluation with known usage"})
         elif m.get('profile')=='enterprise_cc4_research' and (not m.get('freeze_id') or m.get('feasibility_status')!='native_witness_validated'):
             excluded.append({'id':m['id'],'reason':'Research comparison requires a frozen study and a validated native world; software checks are not study results'})

@@ -76,3 +76,21 @@ def test_delete_preserves_running_and_study_linked_environments(tmp_path):
                 assert (await client.delete(f"/api/runs/{candidate}")).status_code == 409
                 assert store.path(candidate).is_dir()
     asyncio.run(check())
+
+
+def test_model_choices_do_not_generate_or_expose_keys(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    async def installed(client, url, **kwargs):
+        assert url.endswith("/api/tags")
+        return httpx.Response(200, request=httpx.Request("GET", url),
+            json={"models": [{"name": "qwen3.5:9b"}, {"name": "qwen3.5:4b"},
+                             {"name": "qwen3.5:4b"}]})
+    monkeypatch.setattr(httpx.AsyncClient, "get", installed)
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-secret")
+    with TestClient(create_app(tmp_path)) as client:
+        local = client.get("/api/models?provider=ollama")
+        assert [m["id"] for m in local.json()["models"]] == ["qwen3.5:4b", "qwen3.5:9b"]
+        hosted = client.get("/api/models?provider=openai")
+        assert "gpt-5.4-nano" in [m["id"] for m in hosted.json()["models"]]
+        assert "fixture-secret" not in hosted.text
+        assert client.get("/api/models?provider=invalid").status_code == 422

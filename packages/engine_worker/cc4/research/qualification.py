@@ -57,7 +57,8 @@ def qualify(config):
                          if runtime.research.permits(runtime.bindings["Red_0"], ref, host)), None)
         token = token_for(roles["archive_target"])
         if not token:
-            acquire("archive", "ssh_weak_auth")
+            holder = runtime.research.manifest.get("placement", {}).get("credential_holder", "archive")
+            acquire(holder, "ssh_weak_auth")
             token = token_for(roles["archive_target"])
         source = 0
         if runtime.config["scenario"]["research"]["recipe"] == "combine" or runtime.research.manifest["variant"] == "source_denied":
