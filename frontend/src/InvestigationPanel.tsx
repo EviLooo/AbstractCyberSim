@@ -14,7 +14,7 @@ import RouteEvidence from './RouteEvidence';
 import MessageEvidence, {availableMessages} from './MessageEvidence';
 import TimelineEvidence from './TimelineEvidence';
 
-const tabs=['Decisions & actions','Messages','Evidence','Timeline'] as const;
+const tabs=['Actions & decisions','Messages','Evidence','Timeline'] as const;
 
 function workerRecordCount(frame:Frame|null,view:string):number|null {
   if(!frame)return null;
@@ -72,8 +72,12 @@ export default function InvestigationPanel({frame,view,runId,pending=false}:{fra
     {tabs.map((label,index)=><section key={label} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} tabIndex={0} hidden={active!==index} aria-busy={active===index&&pending}>
       {active===index&&<div key={scopedKey}>
         {active===0&&<><p className="investigation-caption">Count = distinct workers with an available action or displayed saved decision. Missing fields are not zero; this is not a complete run history.</p>
-          <div className="decision-action-layout"><div>{frame?.diagnostics?<DecisionEvidence frame={frame} view={view}/>:<section className="mission-evidence"><div className="panel-heading"><h2>Decision diagnostics</h2></div><p className="investigation-caption">{frame?'Saved decision diagnostics not recorded in this frame.':'No saved frame loaded.'} Baseline diagnostics are not a complete LLM decision log.</p></section>}</div>
-          <div>{frame&&!Array.isArray(frame.actions)?<p>Action records not recorded in this frame.</p>:<ActionEvidence frame={frame} view={view}/>}</div></div></>}
+          <div className="decision-action-layout">
+            <div>{frame&&!Array.isArray(frame.actions)?<p>Action records not recorded in this frame.</p>:<ActionEvidence frame={frame} view={view}/>}</div>
+            <details className="decision-diagnostics" open={nav?.request?.keys.some(key=>key.startsWith('decision-')) || undefined}><summary>Decision diagnostics · research details</summary>
+              {frame?.diagnostics?<DecisionEvidence frame={frame} view={view}/>:<section className="mission-evidence"><div className="panel-heading"><h2>Decision diagnostics</h2></div><p className="investigation-caption">{frame?'Saved decision diagnostics not recorded in this frame.':'No saved frame loaded.'} Baseline diagnostics are not a complete LLM decision log.</p></section>}
+            </details>
+          </div></>}
         {active===1&&<MessageEvidence frame={frame} view={view} pending={pending}/>}
         {active===2&&(frame?<EvidenceSections frame={frame} view={view} prefix={id}/>:<p>No saved frame loaded.</p>)}
         {active===3&&<TimelineEvidence frame={frame} view={view}/>}

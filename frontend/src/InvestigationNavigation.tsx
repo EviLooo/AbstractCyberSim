@@ -47,10 +47,10 @@ export function InspectorRecordLinks({frame,view,actor,onNavigate}:{frame:Frame;
 export function EvidenceCitations({ids}:{ids:unknown}) {
   const nav=useRecordNavigation();
   if(!Array.isArray(ids))return <small>Evidence citations: Not recorded</small>;
-  return <div className="evidence-citations"><span>Recorded citations: </span>{!ids.length?<span>None recorded</span>:ids.map((id,i)=>{
+  return <div className="evidence-citations"><span>Recorded citations: </span>{!ids.length?<span>None recorded</span>:<ul aria-label="Recorded evidence citations">{ids.map((id,i)=>{
     const target=nav?citationTarget(nav.frame,nav.view,id):null;
-    return <span key={i}>{target?<button type="button" className="record-link" aria-label={`Open evidence ${id} (${target.keys.length} available records)`} onClick={()=>nav!.navigate(target)}>{String(id)} · {target.keys.length} matching records</button>:<span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · no matching research record in this view</span>}{i<ids.length-1?'; ':''}</span>;
-  })}</div>;
+    return <li key={i}>{target?<button type="button" className="record-link" aria-label={`Open evidence ${id} (${target.keys.length} available records)`} onClick={()=>nav!.navigate(target)}>{String(id)} · {target.keys.length} matching records</button>:<span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · no matching research record in this view</span>}</li>;
+  })}</ul>}</div>;
 }
 // Runs once per explicit request AFTER its tab mounts. No timer, scrolling animation,
 // requestAnimationFrame or queued callback can outlive the accepted context.

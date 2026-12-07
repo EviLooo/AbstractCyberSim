@@ -35,6 +35,19 @@ function Harness({ frame, run, view = 'truth', mode = 'network' }: { frame: Fram
 }
 function current() { return renderer.instances.at(-1)!; }
 
+test('initial Organization spacing separates agent labels; explicit zoom and pan survive frame refresh', () => {
+  const fixture=createWorkbenchFixture();
+  const app=render(<Harness {...fixture} mode="team"/>);
+  const nodes=current().nodes().toArray();
+  for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){
+    const a=nodes[i].position(),b=nodes[j].position();
+    expect(Math.hypot(a.x-b.x,a.y-b.y)).toBeGreaterThan(150);
+  }
+  act(()=>{current().zoom(.7);current().pan({x:77,y:22});});
+  app.rerender(<Harness {...fixture} frame={{...fixture.frame,tick:5}} mode="team"/>);
+  expect(current().zoom()).toBeCloseTo(.7);expect(current().pan()).toEqual({x:77,y:22});
+});
+
 test('zoom buttons clamp around the camera center; Fit changes the camera without moving nodes', () => {
   const fixture = createWorkbenchFixture();
   render(<Harness {...fixture}/>);

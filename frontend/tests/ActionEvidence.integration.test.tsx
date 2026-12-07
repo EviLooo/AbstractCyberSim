@@ -79,6 +79,6 @@ test('empty private view does not disclose whether another worker acted or claim
   expect(document.body.textContent).not.toContain('Red_1');
   expect(document.body.textContent).not.toContain('paused');
   rerender(<ActionEvidence frame={null}/>);
-  expect(screen.getByRole('heading', { name: 'Actions at tick —' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Actions at step —' })).toBeTruthy();
   expect(screen.getByText('No saved frame loaded.')).toBeTruthy();
 });

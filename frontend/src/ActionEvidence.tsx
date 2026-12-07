@@ -5,18 +5,20 @@ import type { Frame } from './types';
 
 export default function ActionEvidence({ frame, view="truth" }: { frame: Frame | null;view?:string }) {
   const actions = frame?.actions.map((a,i)=>({a,i})).filter(({a})=>view==='truth'||a.actor===view) ?? [];
-  return <section className="actions-panel"><div className="panel-heading"><h2>Actions at tick {frame?.tick ?? '—'}</h2><span>Recorded proposals and outcomes</span></div>
+  return <section className="actions-panel"><div className="panel-heading"><h2>Actions at step {frame?.tick ?? '—'}</h2><span>Recorded proposals and outcomes</span></div>
     <table><thead><tr><th>Worker / tick</th><th>Recorded proposal</th><th>Validation / outcome</th></tr></thead><tbody>{actions.map(({a,i}) => <RecordRow key={i} record={recordKey('action',i)} label={`Action for ${a.actor}`}>
       <td className="mono">{agentName(a.actor)} · {a.actor}<small>Frame tick {frame?.tick}</small></td>
       <td><strong>{a.proposal.action}</strong><small className="mono">Target: {a.proposal.target || '—'}</small>
+        <EvidenceCitations ids={a.proposal.basis_evidence_ids}/>
+        <details className="action-technical"><summary>Action details</summary>
         <small>{a.proposal.method??a.proposal.probe??''} {a.proposal.token_ref??''}</small>
         <small>Source session {a.proposal.session ?? 'Not recorded'}</small>
         <p>Recorded reason: {a.proposal.rationale?.trim() ? a.proposal.rationale : 'Not recorded'}</p>
         {a.duration !== undefined && a.proposal.action !== 'Sleep' && <small>Started tick {a.started_tick ?? 'Not recorded'} · {a.duration} ticks · {a.remaining_ticks ?? 'Not recorded'} remaining{a.submitted === false ? ' · continuation' : ''}</small>}
-        <EvidenceCitations ids={a.proposal.basis_evidence_ids}/><details><summary>Native action, checks & changes</summary><p>{a.concrete_action || a.native_action || 'Not recorded'}</p>
+        <details><summary>Native action, checks & changes</summary><p>{a.concrete_action || a.native_action || 'Not recorded'}</p>
           <h3>Local prerequisites</h3>{a.preconditions ? <pre>{JSON.stringify(a.preconditions,null,2)}</pre> : <p>Not recorded</p>}
           <h3>Observed state changes</h3>{a.state_delta ? <pre>{JSON.stringify(a.state_delta,null,2)}</pre> : <p>Not recorded</p>}
-        </details>
+        </details></details>
       </td>
       <td><small>Gateway validation</small><strong>{a.valid === true ? 'Accepted' : a.valid === false ? 'Rejected' : 'Not recorded'}</strong>
         {a.rejection && <p className="error-text">{a.rejection}</p>}

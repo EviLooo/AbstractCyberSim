@@ -8,7 +8,7 @@ type Props = {
 export default function RunControls({busy, live, status, onStep, onToggle, onStop}: Props) {
   return <div className="run-buttons" role="group" aria-label="Live run controls">
     <button className="secondary" disabled={busy || !live || status === 'running'} onClick={onStep}><SkipForward size={15}/> Step</button>
-    <button className="primary" disabled={busy || !live} onClick={onToggle}>{status === 'running' ? <Pause size={15}/> : <Play size={15}/>} {status === 'running' ? 'Pause' : 'Run'}</button>
+    <button className={live ? 'primary' : 'secondary'} disabled={busy || !live} onClick={onToggle}>{status === 'running' ? <Pause size={15}/> : <Play size={15}/>} {status === 'running' ? 'Pause' : 'Run'}</button>
     <button className="secondary" disabled={busy || !live} aria-label="Stop run" title="Stop and close the native engine" onClick={onStop}><Square size={16}/> Stop</button>
   </div>;
 }
