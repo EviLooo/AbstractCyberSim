@@ -54,11 +54,11 @@ function chooseHost(host:string){const picker=screen.getByRole('combobox',{name:
 
 test('Inspector worker navigation and citations preserve Organization camera, graph selection, Context Bar and URL',async()=>{
   await mount();fireEvent.click(screen.getByRole('button',{name:/^Organization$/}));
-  chooseHost('Worker 0');
+  chooseHost('Agent 1');
   const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.7);core.pan({x:19,y:27});});const instances=renderer.cores.length;
   const before=window.location.search;
   fireEvent.click(screen.getByRole('button',{name:/^Open actions for Red_0/}));
-  expect(renderer.cores.length).toBe(instances);expect(core.zoom()).toBeCloseTo(.7);expect(core.pan()).toEqual({x:19,y:27});expect(window.location.search).toBe(before);expect(context().textContent).toContain('Worker 0');
+  expect(renderer.cores.length).toBe(instances);expect(core.zoom()).toBeCloseTo(.7);expect(core.pan()).toEqual({x:19,y:27});expect(window.location.search).toBe(before);expect(context().textContent).toContain('Agent 1');
   expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button',{name:/^Open available evidence for Red_0/}));expect(screen.getByRole('tab',{name:'Evidence'}).getAttribute('aria-selected')).toBe('true');expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(2);
   expect(core.pan()).toEqual({x:19,y:27});expect(renderer.cores.length).toBe(instances);
@@ -68,28 +68,30 @@ test('Inspector worker navigation and citations preserve Organization camera, gr
 test('host selection never gets record links; scope/tick requests clear navigation and delayed old frames cannot restore it',async()=>{
   await mount();chooseHost(OWN_HOST);
   expect(screen.getByText(/Host-to-record navigation is unavailable/)).toBeTruthy();expect(screen.queryByRole('navigation',{name:/Available records for/})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:/^Organization$/}));chooseHost('Worker 0');
+  fireEvent.click(screen.getByRole('button',{name:/^Organization$/}));chooseHost('Agent 1');
   fireEvent.click(screen.getByRole('button',{name:/^Open actions for Red_0/}));
   fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});
   expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(screen.queryByRole('navigation',{name:/Available records for/})).toBeNull();
-  chooseHost('Worker 0');fireEvent.click(screen.getByRole('button',{name:/^Open available evidence for Red_0/}));
+  chooseHost('Agent 1');fireEvent.click(screen.getByRole('button',{name:/^Open available evidence for Red_0/}));
   defer=true;const old=await tick(1);const latest=await tick(2);expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(screen.queryByRole('button',{name:/^Open available evidence/})).toBeNull();
-  await finish(latest);await finish(old,1,'OBSOLETE_NAVIGATION');expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(context().textContent).toContain('Loaded tick t2');expect(document.body.textContent).not.toContain('OBSOLETE_NAVIGATION');expect(document.body.textContent).not.toContain(PEER_EVIDENCE);
+  await finish(latest);await finish(old,1,'OBSOLETE_NAVIGATION');expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(context().textContent).toContain('Viewing step 2');expect(document.body.textContent).not.toContain('OBSOLETE_NAVIGATION');expect(document.body.textContent).not.toContain(PEER_EVIDENCE);
 });
 
 
 test('main Story selection opens worker Inspector while Network remains mounted; graph mode and record navigation are independent',async()=>{
   await mount();
-  const graph=renderer.cores.at(-1)!,instances=renderer.cores.length;
   const story=screen.getByRole('region',{name:'Simulation overview'});
   fireEvent.click(within(story).getAllByRole('button')[0]);
-  expect(context().textContent).toContain('Selected Worker 0');
+  expect(context().textContent).toContain('Selected Agent 1');
   expect(screen.getByRole('navigation',{name:'Available records for Red_0'})).toBeTruthy();
+  const graph=renderer.cores.at(-1)!,instances=renderer.cores.length;
+  expect(graph.getElementById('Red_0').selected()).toBe(true);
+  act(()=>{graph.zoom(.7);graph.pan({x:30,y:40});});
   fireEvent.click(screen.getByRole('button',{name:/^Open actions for Red_0/}));
   expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(1);
-  expect(renderer.cores.length).toBe(instances);expect(graph.destroyed()).toBe(false);
-  expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(screen.getByRole('button',{name:'Organization'}));
-  expect(context().textContent).toContain('Selected Worker 0');
+  expect(renderer.cores.length).toBe(instances);expect(graph.destroyed()).toBe(false);expect(graph.zoom()).toBeCloseTo(.7);expect(graph.pan()).toEqual({x:30,y:40});
+  expect(screen.getByRole('button',{name:'Organization'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Network'}));
+  expect(context().textContent).toContain('Selected Agent 1');
   expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);
 });

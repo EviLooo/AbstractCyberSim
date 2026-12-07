@@ -5,17 +5,17 @@ afterEach(cleanup);
 test('context distinguishes loaded state, requested loading and unavailable data without inventing zero', () => {
   const props={view:'truth',workers:['Red_0'],loadedTick:0,latestTick:4,requestedTick:0,pending:false,error:null,selectedLabel:null,hasSelection:false,notice:null,onScopeChange:vi.fn(),onClear:vi.fn(),onDismissNotice:vi.fn()};
   const app=render(<ContextBar {...props}/>);
-  expect(screen.getByText('Loaded tick t0')).toBeTruthy();
+  expect(screen.getByText('Viewing step 0 of 4 · Replay')).toBeTruthy();
   expect(screen.getByRole('combobox', {name:'Knowledge view'})).toBeTruthy();
   app.rerender(<ContextBar {...props} loadedTick={null} requestedTick={2} pending hasSelection/>);
   const context=screen.getByRole('region',{name:'Investigation context'});
   expect(context.getAttribute('aria-busy')).toBe('true');
   expect(within(context).getByText('No saved frame loaded')).toBeTruthy();
-  expect(within(context).getByText('Loading requested t2…')).toBeTruthy();
+  expect(within(context).getByText('Loading requested step 2…')).toBeTruthy();
   expect(within(context).getByText('Selection awaiting saved frame')).toBeTruthy();
   app.rerender(<ContextBar {...props} loadedTick={null} error="Frame missing"/>);
   expect(screen.getByRole('alert').textContent).toContain('Frame missing');
-  expect(screen.queryByText('Loaded tick t0')).toBeNull();
+  expect(screen.queryByText('Viewing step 0 of 4 · Replay')).toBeNull();
 });
 test('private notice offers return and dismissal; context has labelled keyboard-focusable controls', () => {
   const change=vi.fn(),clear=vi.fn(),dismiss=vi.fn();

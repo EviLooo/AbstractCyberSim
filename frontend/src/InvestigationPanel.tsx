@@ -1,3 +1,4 @@
+import {agentName} from './language';
 import { useId, useRef, useState } from 'react';
 import {useRecordNavigation,useNavigationFocus} from './InvestigationNavigation';
 import type { Frame } from './types';
@@ -66,7 +67,7 @@ export default function InvestigationPanel({frame,view,runId,pending=false}:{fra
       onFocus={()=>setFocused(index)} onKeyDown={event=>navigate(event,index)} onClick={()=>{nav?.clear();setActive(index);setFocused(index);}}>
       {label}{index<2&&<><span aria-hidden="true" className="investigation-count">{counts[index]??'Not recorded'}</span><span className="sr-only"> · {counts[index]===null?'available count not recorded':`${counts[index]} ${index===0?'workers with available records':view==='truth'?'available recorded messages':'available delivered inbox messages'}`}</span></>}
     </button>)}</div></div>
-    <p className="investigation-caption">{frame?`Saved frame t${frame.tick}`:'No saved frame loaded'} · {view==='truth'?'Researcher truth':`${view.replace('Red_','Worker ')} · private knowledge`} · tabs change what is shown, never the data.</p>
+    <p className="investigation-caption">{frame?`Saved frame t${frame.tick}`:'No saved frame loaded'} · {view==='truth'?'Researcher truth':`${agentName(view)} · private knowledge`} · tabs change what is shown, never the data.</p>
     {nav?.request&&<p role="status" className="record-navigation-notice">{nav.request.explanation} Highlight remains until a tab/context change or dismissal. <button type="button" className="record-link" onClick={nav.clear}>Clear record highlight</button></p>}
     {tabs.map((label,index)=><section key={label} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} tabIndex={0} hidden={active!==index} aria-busy={active===index&&pending}>
       {active===index&&<div key={scopedKey}>

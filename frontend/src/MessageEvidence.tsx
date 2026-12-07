@@ -1,3 +1,4 @@
+import {agentName} from './language';
 import {useState} from 'react';
 import {EvidenceCitations,useRecordNavigation,useRecordTarget} from './InvestigationNavigation';
 import {recordKey} from './investigationNavigationProjection';
@@ -27,7 +28,7 @@ export default function MessageEvidence({frame,view,pending=false}:{frame:Frame|
 function MessageRow({m,index}:{m:Message;index:number}) {
   const props=useRecordTarget(recordKey('inbox',index),`Message ${m.id} to ${m.recipient}`);
   return <details {...props} className="message-row">
-        <summary><span>{m.sender.replace('Red_','W')} <ArrowRight size={12}/> {m.recipient.replace('Red_','W')}</span><span className={'message-state '+m.status}>{m.status.replace('dropped_','')}</span></summary>
+        <summary><span>{agentName(m.sender)} · {m.sender} <ArrowRight size={12}/> {agentName(m.recipient)} · {m.recipient}</span><span className={'message-state '+m.status}>{m.status.replace('dropped_','')}</span></summary>
         <small>{m.kind} · t{m.created_tick} → t{m.due_tick} · {m.bytes} bytes</small>
         <pre>{JSON.stringify({payload:m.payload,evidence_ids:m.evidence_ids,status:m.status,created_tick:m.created_tick,due_tick:m.due_tick,resolved_tick:m.resolved_tick},null,2)}</pre>
       <EvidenceCitations ids={m.evidence_ids}/>

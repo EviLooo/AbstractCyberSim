@@ -73,7 +73,7 @@ test('legacy manual controls retain observed targets, source session zero and ex
 test('a poll begun before an explicit step cannot rewind the accepted run/frame metadata',async()=>{
  await mount();holdRuns=true;const oldRuns=structuredClone(runs);
  await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const stale=delayedRuns.at(-1)!;
- await click('Step');expect(screen.getByRole('region',{name:'Investigation context'}).textContent).toContain('Loaded tick t4');
+ await click('Step');expect(screen.getByRole('region',{name:'Investigation context'}).textContent).toContain('Viewing step 4');
  // Mock frame endpoint here is fixed at t4; the actual requested latest run tick is t5.
  expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
  await act(async()=>{stale(reply(oldRuns));});expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');

@@ -159,3 +159,41 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 @media(max-width:1180px){.workbench-layout{grid-template-columns:minmax(0,1fr)}.workbench-casefile{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:768px){.context-bar{align-items:stretch}.context-scope,.context-selection{width:100%}.investigation-navigation [role=tab]{flex:1 1 42%}.graph-tools>button{width:100%}.graph-camera{flex-wrap:wrap}.scope-notice-actions{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.investigation-workspace *{scroll-behavior:auto!important;transition:none!important}}
+
+/* PR5 R2: targeted Laboratory composition; team shell and other pages retained. */
+.workbench-shell .workspace:has(.laboratory-workbench) .page-heading{padding:18px 0 12px}
+.workbench-shell .workspace:has(.laboratory-workbench) .page-heading h1{font-size:26px}
+.workbench-shell .workspace:has(.laboratory-workbench) .page-heading p{margin-top:4px}
+.workbench-shell .laboratory-workbench .run-toolbar{padding:8px 0;margin:0;min-height:0}
+.workbench-shell .laboratory-workbench .context-bar{padding:10px 12px;margin:8px 0;gap:8px 16px}
+.workbench-shell .laboratory-workbench .context-boundary{margin:0;font-size:12px}
+.workbench-shell .laboratory-workbench .context-state{font-size:13px}
+.workbench-shell .laboratory-workbench .scope-notice{flex-basis:100%;margin:0;padding:8px 10px;font-size:12px}
+.workbench-shell .laboratory-workbench .scope-notice p{margin:3px 0}
+.workbench-shell .laboratory-workbench .run-overview{padding:14px 16px;margin:10px 0;gap:10px 16px}
+.workbench-shell .laboratory-workbench .overview-goal h2{font-size:20px;line-height:1.35}
+.workbench-shell .laboratory-workbench .overview-goal p{margin:4px 0;font-size:13px;line-height:1.5}
+.workbench-shell .laboratory-workbench .agent-activities{padding-top:10px;margin-top:0;gap:8px}
+.workbench-shell .laboratory-workbench .agent-activity{padding:10px 12px;gap:4px}
+.workbench-shell .laboratory-workbench .agent-activity[aria-pressed=true]{border-color:#2864b4;box-shadow:inset 3px 0 #2864b4}
+.workbench-shell .laboratory-workbench .objective-details{margin:8px 0;font-size:13px}
+.workbench-shell .laboratory-workbench .workbench-layout{gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(360px,1fr)}
+.workbench-shell .laboratory-workbench .workbench-casefile{gap:10px}
+.workbench-shell .laboratory-workbench .inspector-body{padding:12px 16px;max-height:none}
+.workbench-shell .laboratory-workbench .inspector-start h3{margin:0 0 4px;font-size:15px}
+.workbench-shell .laboratory-workbench .inspector-start p{margin:0;font-size:13px;line-height:1.55}
+.workbench-shell .laboratory-workbench .panel-heading{padding:12px 16px}
+.workbench-shell .laboratory-workbench .network-header{padding:10px 12px}
+.workbench-shell .laboratory-workbench .graph-context{padding:8px 12px}
+.workbench-shell .laboratory-workbench .graph-tools{padding:8px 12px}
+.workbench-shell .laboratory-workbench .graph-selection{padding:6px 12px}
+.workbench-shell .laboratory-workbench .casefile-usage{padding:8px 12px;margin:10px 0;font-size:12px}
+.workbench-shell .laboratory-workbench .casefile-usage>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.workbench-shell .laboratory-workbench .casefile-usage strong{display:inline;font-size:16px;margin:0}
+.workbench-shell .laboratory-workbench .casefile-usage details{flex-basis:100%}
+.workbench-shell .laboratory-workbench .record-navigation-notice{background:#fff4d6;color:#533b12;border-color:#a7680d}
+.workbench-shell .laboratory-workbench [data-record-highlight=true]{background:#fff0c2!important;color:#49320c!important;outline-color:#a7680d}
+.workbench-shell .laboratory-workbench [data-record-highlight=true] :is(td,small,a,.record-link){color:#49320c!important;background:transparent}
+.workbench-shell .laboratory-workbench [data-record-highlight=true]:focus-visible{outline:3px solid #245f91;outline-offset:3px}
+@media(max-width:1180px){.laboratory-workbench .workbench-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:768px){.laboratory-workbench .context-selection{width:auto}.laboratory-workbench .context-scope{width:100%}.laboratory-workbench .run-toolbar{gap:8px;flex-wrap:wrap}.laboratory-workbench .run-buttons{flex-wrap:wrap}.workbench-shell .laboratory-workbench .run-overview{padding:12px}.laboratory-workbench .workbench-layout{gap:12px}}

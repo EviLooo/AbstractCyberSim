@@ -125,7 +125,7 @@ test('tap selection and blank-canvas clearing stay synchronized with the accessi
   const fixture = createWorkbenchFixture();
   render(<Harness {...fixture} mode="team"/>);
   act(() => { current().getElementById('Red_0').emit('tap'); });
-  expect(screen.getByRole('status').textContent).toContain('Selected: Worker 0');
+  expect(screen.getByRole('status').textContent).toContain('Selected: Agent 1');
   expect((screen.getByRole('combobox', { name: 'Inspect node' }) as HTMLSelectElement).value).toBe('0');
   act(() => { current().emit('tap'); });
   expect(current().nodes(':selected').length).toBe(0);
@@ -170,4 +170,16 @@ test('changing organization architecture resets its layout instead of reusing th
   expect(renderer.options.at(-1)?.layout?.name).toBe('circle');
   expect(current().pan()).not.toEqual({ x: 999, y: 999 });
   expect(current().getElementById('Coordinator').length).toBe(0);
+});
+
+test('first nonzero canvas size fits once; resize and frame refresh preserve the user camera',()=>{
+  let width=0,notify:()=>void=()=>{};
+  vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(()=>({width,height:420,x:0,y:0,top:0,right:width,bottom:420,left:0,toJSON(){return {};}}));
+  vi.stubGlobal('ResizeObserver',class {constructor(callback:()=>void){notify=callback;}observe(){}disconnect(){}});
+  const f=createWorkbenchFixture();const app=render(<Harness {...f}/>);const first=current();
+  expect(first.fit).not.toHaveBeenCalled();
+  act(()=>{width=700;notify();});expect(first.fit).toHaveBeenCalledTimes(1);
+  act(()=>{first.zoom(.8);first.pan({x:21,y:34});notify();});expect(first.fit).toHaveBeenCalledTimes(1);expect(first.pan()).toEqual({x:21,y:34});
+  app.rerender(<Harness {...f} frame={{...f.frame,tick:5}}/>);
+  expect(current().fit).not.toHaveBeenCalled();expect(current().zoom()).toBeCloseTo(.8);expect(current().pan()).toEqual({x:21,y:34});
 });

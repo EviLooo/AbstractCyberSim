@@ -1,3 +1,4 @@
+import {agentName} from './language';
 import {EvidenceCitations,RecordRow} from './InvestigationNavigation';
 import {recordKey} from './investigationNavigationProjection';
 import type { Frame } from './types';
@@ -6,7 +7,7 @@ export default function ActionEvidence({ frame, view="truth" }: { frame: Frame |
   const actions = frame?.actions.map((a,i)=>({a,i})).filter(({a})=>view==='truth'||a.actor===view) ?? [];
   return <section className="actions-panel"><div className="panel-heading"><h2>Actions at tick {frame?.tick ?? '—'}</h2><span>Recorded proposals and outcomes</span></div>
     <table><thead><tr><th>Worker / tick</th><th>Recorded proposal</th><th>Validation / outcome</th></tr></thead><tbody>{actions.map(({a,i}) => <RecordRow key={i} record={recordKey('action',i)} label={`Action for ${a.actor}`}>
-      <td className="mono">{a.actor}<small>Frame tick {frame?.tick}</small></td>
+      <td className="mono">{agentName(a.actor)} · {a.actor}<small>Frame tick {frame?.tick}</small></td>
       <td><strong>{a.proposal.action}</strong><small className="mono">Target: {a.proposal.target || '—'}</small>
         <small>{a.proposal.method??a.proposal.probe??''} {a.proposal.token_ref??''}</small>
         <small>Source session {a.proposal.session ?? 'Not recorded'}</small>

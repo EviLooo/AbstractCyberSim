@@ -61,7 +61,7 @@ test('single global scope selector clears selection and private data, notices di
   fireEvent.click(screen.getByRole('button',{name:/^Organization$/}));
   expect(screen.getByText('Active communication',{exact:true})).toBeTruthy();
   fireEvent.change(screen.getByRole('combobox',{name:'Inspect node'}),{target:{value:'0'}});
-  expect(context().textContent).toContain('Selected Worker 0');
+  expect(context().textContent).toContain('Selected Agent 1');
   fireEvent.click(screen.getByRole('button',{name:'Clear selected entity'}));expect(context().textContent).toContain('No entity selected');
   fireEvent.click(screen.getByRole('button',{name:'Dismiss scope change notice'}));expect(screen.queryByRole('complementary',{name:'Scope change notice'})).toBeNull();
   fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_1'}});
@@ -78,18 +78,18 @@ test('private address-only context label never exposes the hidden hostname',asyn
 test('rapid tick responses cannot regress loaded context; pending panels hide old data and preserve canvas camera',async()=>{
   fixture.frame.actions[0].proposal.rationale='OLD_FRAME_ACTION_CANARY';await mount();chooseHost(OWN_HOST);
   const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.8);core.pan({x:42,y:19});});
-  defer=true;const one=await tick(1);expect(context().textContent).toContain('Loading requested t1');expect(context().textContent).toContain('No saved frame loaded');
+  defer=true;const one=await tick(1);expect(context().textContent).toContain('Loading requested step 1');expect(context().textContent).toContain('No saved frame loaded');
   expect(screen.queryByText('Recorded reason: OLD_FRAME_ACTION_CANARY')).toBeNull();expect(screen.queryByRole('combobox',{name:'Inspect node'})).toBeNull();expect(core.destroyed()).toBe(false);
-  const two=await tick(2);await finish(two,2,'LATEST_FRAME_CANARY');expect(context().textContent).toContain('Loaded tick t2');
+  const two=await tick(2);await finish(two,2,'LATEST_FRAME_CANARY');expect(context().textContent).toContain('Viewing step 2');
   expect(renderer.cores.at(-1)!.zoom()).toBeCloseTo(.8);expect(renderer.cores.at(-1)!.pan()).toEqual({x:42,y:19});
-  await finish(one,1,'STALE_FRAME_CANARY');expect(context().textContent).toContain('Loaded tick t2');expect(document.body.textContent).not.toContain('STALE_FRAME_CANARY');
+  await finish(one,1,'STALE_FRAME_CANARY');expect(context().textContent).toContain('Viewing step 2');expect(document.body.textContent).not.toContain('STALE_FRAME_CANARY');
   expect(window.location.search).toContain('tick=2');
 });
 
 test('scope changed during pending tick applies current projection to arriving data without restoring selection',async()=>{
   await mount();chooseHost(PEER_HOST);defer=true;const p=await tick(2);
   fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});
-  await finish(p);expect(context().textContent).toContain('Loaded tick t2');expect(context().textContent).toContain('No entity selected');
+  await finish(p);expect(context().textContent).toContain('Viewing step 2');expect(context().textContent).toContain('No entity selected');
   expect(document.body.textContent).not.toContain(PEER_EVIDENCE);expect(document.body.textContent).not.toContain(TRUTH_ONLY);
   expect(screen.queryByRole('option',{name:new RegExp(PEER_HOST)})).toBeNull();
 });
@@ -99,28 +99,28 @@ test('rapid run changes and same-run reopen reject obsolete responses and preser
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:/MOCK RUN B/}));});const requestB=pending.at(-1)!;expect(requestB.id).toBe(B);
   expect(context().textContent).toContain('No saved frame loaded');
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:/MOCK RUN A/}));});const requestA=pending.at(-1)!;expect(requestA.id).toBe(TEST_RUN_ID);
-  await finish(requestA,4,'CURRENT_RUN_A');await finish(requestB,4,'STALE_RUN_B');expect(document.body.textContent).not.toContain('STALE_RUN_B');expect(context().textContent).toContain('Loaded tick t4');
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:/MOCK RUN A/}));});const reopened=pending.at(-1)!;await finish(reopened);expect(context().textContent).toContain('Loaded tick t4');
+  await finish(requestA,4,'CURRENT_RUN_A');await finish(requestB,4,'STALE_RUN_B');expect(document.body.textContent).not.toContain('STALE_RUN_B');expect(context().textContent).toContain('Viewing step 4');
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:/MOCK RUN A/}));});const reopened=pending.at(-1)!;await finish(reopened);expect(context().textContent).toContain('Viewing step 4');
 });
 
 test('latest failure and mismatched tick show unavailable state; obsolete failure cannot erase newer success',async()=>{
   await mount();defer=true;const one=await tick(1);const two=await tick(2);await finish(two);await finish(one,1,'OLD_FAILURE',404);
-  expect(screen.queryByRole('alert')).toBeNull();expect(context().textContent).toContain('Loaded tick t2');
+  expect(screen.queryByRole('alert')).toBeNull();expect(context().textContent).toContain('Viewing step 2');
   const three=await tick(3);await finish(three,3,'Requested frame missing',404);expect(screen.getByRole('alert').textContent).toContain('Requested frame missing');expect(context().textContent).toContain('No saved frame loaded');
-  const zero=await tick(0);await finish(zero,4);expect(screen.getByRole('alert').textContent).toContain('does not match');expect(context().textContent).not.toContain('Loaded tick t4');
+  const zero=await tick(0);await finish(zero,4);expect(screen.getByRole('alert').textContent).toContain('does not match');expect(context().textContent).not.toContain('Viewing step 4');
 });
 
 test('restored URL private actor is not replaced while loading; metadata polling does not invalidate historical frame',async()=>{
   window.history.replaceState(null,'',`/?run=${TEST_RUN_ID}&tick=2&mode=team&view=Red_1&selection=Red_1`);defer=true;await mount();const p=pending.at(-1)!;
   expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');await finish(p);
-  expect(context().textContent).toContain('Selected Worker 1');expect(screen.getByRole('button',{name:/^Organization$/}).getAttribute('aria-pressed')).toBe('true');
-  const requests=frameRequests;runs=runs.map(r=>({...r,tick:8}));await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(frameRequests).toBe(requests);expect(context().textContent).toContain('Loaded tick t2');expect(window.location.search).toContain('selection=Red_1');
+  expect(context().textContent).toContain('Selected Agent 2');expect(screen.getByRole('button',{name:/^Organization$/}).getAttribute('aria-pressed')).toBe('true');
+  const requests=frameRequests;runs=runs.map(r=>({...r,tick:8}));await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(frameRequests).toBe(requests);expect(context().textContent).toContain('Viewing step 2');expect(window.location.search).toContain('selection=Red_1');
 });
 
 test('latest polling hides the previous frame until accepted; absent private actor fallback waits for current frame',async()=>{
   await mount();fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_1'}});defer=true;runs=runs.map(r=>({...r,tick:5}));
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(context().textContent).toContain('No saved frame loaded');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');
-  const p=pending.at(-1)!;delete fixture.frame.private_views.Red_1;await finish(p,5);expect(context().textContent).toContain('Loaded tick t5');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_0');expect(context().textContent).toContain('No entity selected');
+  const p=pending.at(-1)!;delete fixture.frame.private_views.Red_1;await finish(p,5);expect(context().textContent).toContain('Viewing step 5');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_0');expect(context().textContent).toContain('No entity selected');
 });
 
 test('pending request completion after unmount does not leave timers or revive the canvas',async()=>{
@@ -135,7 +135,7 @@ test('Latest invalidates pending replay and displays actual loaded tick, not a f
   expect(context().textContent).toContain('Loading latest saved frame');
   expect(screen.getByText('Waiting for the requested saved message records.')).toBeTruthy();
   await finish(latest);await finish(historical,1,'OBSOLETE_REPLAY');
-  expect(context().textContent).toContain('Loaded tick t4');expect(context().textContent).toContain('Latest request');
+  expect(context().textContent).toContain('Viewing step 4');expect(context().textContent).toContain('Viewing step 4 of 4');
   expect(window.location.search).not.toContain('tick=');expect(document.body.textContent).not.toContain('OBSOLETE_REPLAY');
 });
 
@@ -143,11 +143,11 @@ test('Latest invalidates pending replay and displays actual loaded tick, not a f
 test('saved Replay advances and stops at its limit without reviving stale context or adding an end request',async()=>{
   runs=runs.map(r=>({...r,tick:1}));await mount();
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
-  expect(context().textContent).toContain('Loaded tick t0');expect(screen.getByRole('button',{name:'Pause saved replay'})).toBeTruthy();
-  await act(async()=>{await vi.advanceTimersByTimeAsync(500);});expect(context().textContent).toContain('Loaded tick t1');
+  expect(context().textContent).toContain('Viewing step 0');expect(screen.getByRole('button',{name:'Pause saved replay'})).toBeTruthy();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(500);});expect(context().textContent).toContain('Viewing step 1');
   const requests=frameRequests;await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();expect(frameRequests).toBe(requests);
-  expect(context().textContent).toContain('Loaded tick t1');expect(window.location.search).toContain('tick=1');
+  expect(context().textContent).toContain('Viewing step 1');expect(window.location.search).toContain('tick=1');
 });
 
 
@@ -156,9 +156,9 @@ test('out-of-order metadata polling cannot rewind loaded frame context after a n
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const oldRead=runReads.at(-1)!;
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const newRead=runReads.at(-1)!;
   runs=runs.map(r=>({...r,tick:5}));await act(async()=>{newRead(response(runs));});
-  expect(context().textContent).toContain('Loaded tick t5');const requests=frameRequests;
+  expect(context().textContent).toContain('Viewing step 5');const requests=frameRequests;
   await act(async()=>{oldRead(response(oldRuns));});
-  expect(context().textContent).toContain('Loaded tick t5');expect(frameRequests).toBe(requests);
+  expect(context().textContent).toContain('Viewing step 5');expect(frameRequests).toBe(requests);
   expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
 });
 
@@ -172,7 +172,7 @@ test('F-SA-01 overlapping slow polls settle ticks 5 through 8 while a newer requ
     await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const newest=runReads.at(-1)!;
     runs=runs.map(r=>({...r,tick:value}));
     await act(async()=>{previous(response(runs));});
-    expect(context().textContent).toContain(`Loaded tick t${value}`);
+    expect(context().textContent).toContain(`Viewing step ${value}`);
     expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe(String(value));
     previous=newest;
   }
@@ -188,11 +188,11 @@ test('F-SA-01 newest settled errors and successes cannot be overwritten by older
   expect(screen.getByText('Reconnecting')).toBeTruthy();
   const recovery=await issue();runs=runs.map(r=>({...r,tick:6}));
   await act(async()=>{recovery(response(runs));});
-  expect(screen.getByText('Connected locally')).toBeTruthy();expect(context().textContent).toContain('Loaded tick t6');
+  expect(screen.getByText('Connected locally')).toBeTruthy();expect(context().textContent).toContain('Viewing step 6');
   const olderFailure=await issue(),latestSuccess=await issue();runs=runs.map(r=>({...r,tick:7}));
   await act(async()=>{latestSuccess(response(runs));});
   await act(async()=>{olderFailure(response({detail:'SYNTHETIC obsolete failure'},500));});
-  expect(screen.getByText('Connected locally')).toBeTruthy();expect(context().textContent).toContain('Loaded tick t7');
+  expect(screen.getByText('Connected locally')).toBeTruthy();expect(context().textContent).toContain('Viewing step 7');
   expect(screen.queryByText(/Service connection lost/)).toBeNull();
 });
 
@@ -208,10 +208,10 @@ test('F-SA-02 t4 to t1 replay clears an undiscovered private host, URL and empty
   fixture.frame.private_views.Red_0.native.known.ip_address=fixture.frame.private_views.Red_0.native.known.ip_address.filter(ip=>ip!=='10.0.0.2');
   fixture.frame.private_views.Red_0.research_evidence=fixture.frame.private_views.Red_0.research_evidence?.filter(e=>e.observed_tick<=1);
   await finish(historical);
-  expect(context().textContent).toContain('Loaded tick t1');expect(context().textContent).toContain('No entity selected');
+  expect(context().textContent).toContain('Viewing step 1');expect(context().textContent).toContain('No entity selected');
   expect(window.location.search).not.toContain('selection=');expect(screen.queryByRole('button',{name:'Clear selected entity'})).toBeNull();
   const inspector=screen.getByRole('complementary',{name:'Case file Inspector'});
-  expect(within(inspector).getByText('Follow the evidence.')).toBeTruthy();expect(inspector.querySelector('.inspector-body')?.textContent).not.toBe('');
+  expect(within(inspector).getByText('Investigate this step')).toBeTruthy();expect(inspector.querySelector('.inspector-body')?.textContent).not.toBe('');
   expect(screen.getByRole('combobox',{name:'Inspect node'}).textContent).not.toContain(OBSERVED_HOST);
   expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
   expect(document.body.textContent).not.toContain(PEER_EVIDENCE);
@@ -220,12 +220,12 @@ test('F-SA-02 t4 to t1 replay clears an undiscovered private host, URL and empty
 test('F-SA-02 valid Story worker survives both graph modes, loading and frame refresh with the current camera',async()=>{
   await mount();fireEvent.click(within(screen.getByRole('region',{name:'Simulation overview'})).getAllByRole('button')[0]);
   for(const mode of ['Organization','Network']){
-    fireEvent.click(screen.getByRole('button',{name:mode}));expect(context().textContent).toContain('Selected Worker 0');
+    fireEvent.click(screen.getByRole('button',{name:mode}));expect(context().textContent).toContain('Selected Agent 1');
     expect(window.location.search).toContain('selection=Red_0');expect(screen.getByRole('navigation',{name:'Available records for Red_0'})).toBeTruthy();
   }
   const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.65);core.pan({x:39,y:23});});
   defer=true;const next=await tick(3);expect(window.location.search).toContain('selection=Red_0');expect(core.destroyed()).toBe(false);
-  await finish(next);expect(context().textContent).toContain('Selected Worker 0');
+  await finish(next);expect(context().textContent).toContain('Selected Agent 1');
   expect(renderer.cores.at(-1)!.zoom()).toBeCloseTo(.65);expect(renderer.cores.at(-1)!.pan()).toEqual({x:39,y:23});
   expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
 });
@@ -245,7 +245,7 @@ test('F-SA-02 failed frame loading retains selection until a successful frame ca
   await finish(missing,1,'SYNTHETIC missing frame',404);
   expect(window.location.search).toContain(`selection=${OWN_HOST}`);expect(screen.getByRole('alert').textContent).toContain('SYNTHETIC missing frame');
   const recovery=await tick(2);await finish(recovery);
-  expect(context().textContent).toContain('Loaded tick t2');expect(context().textContent).toContain(OWN_HOST);
+  expect(context().textContent).toContain('Viewing step 2');expect(context().textContent).toContain(OWN_HOST);
   expect(window.location.search).toContain(`selection=${OWN_HOST}`);
 });
 

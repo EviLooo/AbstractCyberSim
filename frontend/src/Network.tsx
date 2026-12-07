@@ -1,3 +1,4 @@
+import {agentName} from './language';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape from 'cytoscape';
 import type { Frame, Run } from './types';
@@ -12,10 +13,10 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
   const hierarchy = run.architecture === 'hierarchy';
   const choices = mode === 'network'
     ? projection.hosts.map(host => ({ id: host.id, label: host.label.replaceAll('\n', ' · ') }))
-    : [...actors, ...(hierarchy ? ['Coordinator'] : [])].map(id => ({ id, label: id === 'Coordinator' ? 'Coordinator' : id.replace('Red_', 'Worker ') }));
+    : [...actors, ...(hierarchy ? ['Coordinator'] : [])].map(id => ({ id, label: agentName(id) }));
   const selectedIndex = choices.findIndex(choice => choice.id === selected);
   const previousKey = useRef('');
-  const remembered = useRef<{ zoom: number; pan: cytoscape.Position; positions: Map<string, cytoscape.Position> } | null>(null);
+  const remembered = useRef<{ zoom: number; pan: cytoscape.Position; fitted:boolean; positions: Map<string, cytoscape.Position> } | null>(null);
   useEffect(() => {
     if (!container.current) return;
     const hosts = projection.hosts;
@@ -47,7 +48,7 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
     } else {
       const actors = Object.keys(frame.private_views);
       const hierarchy = run.architecture === 'hierarchy';
-      elements = [...actors, ...(hierarchy ? ['Coordinator'] : [])].map(id => ({ data: { id, label: id === 'Coordinator' ? 'COORDINATOR' : id.replace('Red_', 'WORKER '), color: id === 'Coordinator' ? '#a74327' : '#366661' }, ...(savedPositions.has(id)?{position:savedPositions.get(id)}:{}) }));
+      elements = [...actors, ...(hierarchy ? ['Coordinator'] : [])].map(id => ({ data: { id, label: agentName(id), color: id === 'Coordinator' ? '#a74327' : '#366661' }, ...(savedPositions.has(id)?{position:savedPositions.get(id)}:{}) }));
       for (const link of projectTeam(frame,run,frame.tick)) elements.push({data:{id:link.sender + '-to-' + link.recipient,source:link.sender,target:link.recipient,label:String(projectLinkCount(frame,view,link.sender,link.recipient)??'—')},classes:link.active ? 'communication-link' : 'communication-link interrupted'});
     }
     cy.current?.destroy();
@@ -63,6 +64,7 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
       ,{selector:'edge.reported-probe',style:{'line-style':'dashed'}}
       ,{selector:'edge.failed-probe',style:{'line-color':'#a74327','target-arrow-color':'#a74327'}}
     ], layout: camera ? {name:'preset',padding:25} : mode === 'team' ? { name: 'circle', padding: 80 } : { name: 'preset', padding: 25 }, minZoom: 0.05, maxZoom: 3 });
+    let fitted=camera?.fitted??false;
     if (camera) { instance.zoom(camera.zoom); instance.pan(camera.pan); }
     else if (instance.zoom() > 1.2) { instance.zoom(1.2); instance.center(); }
     instance.on('tap', 'node', event => { if (!event.target.hasClass('zone')) onSelect(event.target.id()); });
@@ -71,13 +73,32 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
     setZoom(instance.zoom());
     cy.current = instance;
     previousKey.current = layoutKey;
-    const resize=typeof ResizeObserver==='undefined'?null:new ResizeObserver(()=>{if(!instance.destroyed())instance.resize();});
-    resize?.observe(container.current);
+    // A new canvas can be created while its frame wrapper is still hidden.
+    // Fit once only after real layout dimensions exist; later resizes preserve camera.
+    const resize=()=>{
+      if(instance.destroyed())return;
+      instance.resize();
+      const rect=container.current?.getBoundingClientRect();
+      if(!fitted && rect && rect.width>0 && rect.height>0){
+        instance.fit(undefined,40);
+        if(instance.zoom()>1.2){instance.zoom(1.2);instance.center();}
+        fitted=true;setZoom(instance.zoom());
+      }
+    };
+    const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(resize);
+    const userCamera=()=>{fitted=true;};
+    container.current.addEventListener('wheel',userCamera,{passive:true});
+    container.current.addEventListener('pointerdown',userCamera);
+    resize();
+    const layoutFrame=requestAnimationFrame(resize);
+    observer?.observe(container.current);
     return () => {
-      resize?.disconnect();
+      observer?.disconnect();cancelAnimationFrame(layoutFrame);
+      container.current?.removeEventListener('wheel',userCamera);
+      container.current?.removeEventListener('pointerdown',userCamera);
       const positions = new Map<string, cytoscape.Position>();
       instance.nodes().forEach(node => { if (!node.isParent()) positions.set(node.id(), { ...node.position() }); });
-      remembered.current = { zoom: instance.zoom(), pan: { ...instance.pan() }, positions };
+      remembered.current = { fitted, zoom: instance.zoom(), pan: { ...instance.pan() }, positions };
       instance.destroy(); cy.current = null;
     };
   }, [frame, projection, run.id, run.architecture, mode, view, onSelect]);
