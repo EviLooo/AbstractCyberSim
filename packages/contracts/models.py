@@ -84,6 +84,7 @@ class ScenarioConfig(StrictModel):
 
 class TeamConfig(StrictModel):
     architecture: Literal["hierarchy", "swarm", "independent"] = "hierarchy"
+    hierarchy_mode: Literal["action_assignment_v1", "objective_delegation_v2"] = "action_assignment_v1"
     workers: int = Field(default=4, ge=1, le=8)
     claim_ttl: int = Field(default=5, ge=1, le=50)
 
@@ -178,6 +179,9 @@ class EpisodeConfig(StrictModel):
     @model_validator(mode="after")
     def validate_topology(self):
         research = self.scenario.profile == "enterprise_cc4_research"
+        if self.team.hierarchy_mode == "objective_delegation_v2" and (
+                self.team.architecture != "hierarchy" or not research or self.purpose != "exploration"):
+            raise ValueError("Objective delegation V2 is experimental: research hierarchy exploration only")
         if research != (self.schema_version == "2.0"):
             raise ValueError("Research episodes require schema 2.0; historical profiles require 1.0")
         if research:

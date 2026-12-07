@@ -258,6 +258,7 @@ export type Catalog = "minimal_access_v1";
 export type BackgroundAccess = "deny";
 export type NativeMissionPhasePolicy = "fixed_research_policy_v1";
 export type Architecture = "hierarchy" | "swarm" | "independent";
+export type HierarchyMode = "action_assignment_v1" | "objective_delegation_v2";
 export type Workers = number;
 export type ClaimTtl = number;
 export type ExtraDelay = number;
@@ -414,6 +415,7 @@ export interface SeedNamespaces {
 }
 export interface TeamConfig {
   architecture?: Architecture;
+  hierarchy_mode?: HierarchyMode;
   workers?: Workers;
   claim_ttl?: ClaimTtl;
 }

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from packages.contracts.models import ActionProposal, EpisodeConfig, ExperimentSpec
+from packages.contracts.delegation import DelegatedObjective, ObjectiveWorkerDecision, ObjectiveCancellation
 from packages.contracts.capabilities import profiles
 from packages.contracts.complexity import ComplexitySettings
 from packages.contracts.missions import MissionSettings
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     target = ROOT / "packages/contracts/schemas"
     target.mkdir(parents=True, exist_ok=True)
-    for model in [ActionProposal, EpisodeConfig, ExperimentSpec]:
+    for model in [ActionProposal, EpisodeConfig, ExperimentSpec, DelegatedObjective, ObjectiveWorkerDecision, ObjectiveCancellation]:
         (target / (model.__name__ + ".json")).write_text(json.dumps(model.model_json_schema(), indent=2) + "\n", encoding="utf-8")
     examples = ROOT / "configs"
     examples.mkdir(exist_ok=True)

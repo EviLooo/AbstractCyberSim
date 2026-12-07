@@ -995,6 +995,15 @@
           "title": "Architecture",
           "type": "string"
         },
+        "hierarchy_mode": {
+          "default": "action_assignment_v1",
+          "enum": [
+            "action_assignment_v1",
+            "objective_delegation_v2"
+          ],
+          "title": "Hierarchy Mode",
+          "type": "string"
+        },
         "workers": {
           "default": 4,
           "maximum": 8,
