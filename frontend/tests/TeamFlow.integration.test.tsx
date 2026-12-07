@@ -78,3 +78,13 @@ test('a poll begun before an explicit step cannot rewind the accepted run/frame 
  await act(async()=>{stale(reply(oldRuns));});expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
  expect(posts).toHaveLength(1);
 });
+
+
+test('F-SA-01 a failed poll from before deletion cannot mark the current service disconnected',async()=>{
+ await mount();await click(/^Run history/);fireEvent.click(screen.getByLabelText('More actions for NORMAL'));
+ holdRuns=true;await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const obsolete=delayedRuns.at(-1)!;
+ await click(/Delete run/);await click('Delete environment');
+ await act(async()=>{obsolete(new Response(JSON.stringify({detail:'SYNTHETIC old revision failure'}),{status:500}));});
+ expect(screen.queryByText('NORMAL')).toBeNull();expect(screen.getByText('Connected locally')).toBeTruthy();
+ expect(screen.queryByText(/Service connection lost/)).toBeNull();expect(window.location.search).not.toContain('run=');
+});

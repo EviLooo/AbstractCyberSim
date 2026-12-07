@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type cytoscape from 'cytoscape';
 import App from '../src/App';
 import type { Frame } from '../src/types';
-import { createWorkbenchFixture, TEST_RUN_ID, OWN_HOST, PEER_HOST, PEER_EVIDENCE, TRUTH_ONLY } from './fixtures/workbench.mock';
+import { createWorkbenchFixture, TEST_RUN_ID, OWN_HOST, OBSERVED_HOST, PEER_HOST, PEER_EVIDENCE, TRUTH_ONLY } from './fixtures/workbench.mock';
 const renderer=vi.hoisted(()=>({cores:[] as cytoscape.Core[]}));
 vi.mock('cytoscape',async importOriginal=>{
   const actual=await importOriginal<{default:typeof cytoscape}>();
@@ -160,4 +160,99 @@ test('out-of-order metadata polling cannot rewind loaded frame context after a n
   await act(async()=>{oldRead(response(oldRuns));});
   expect(context().textContent).toContain('Loaded tick t5');expect(frameRequests).toBe(requests);
   expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
+});
+
+
+// F-SA-01: a newer issued poll must not starve an older response that is
+// newer than every response accepted so far.
+test('F-SA-01 overlapping slow polls settle ticks 5 through 8 while a newer request is still pending',async()=>{
+  await mount();holdRunReads=true;
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});let previous=runReads.at(-1)!;
+  for(const value of [5,6,7,8]){
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const newest=runReads.at(-1)!;
+    runs=runs.map(r=>({...r,tick:value}));
+    await act(async()=>{previous(response(runs));});
+    expect(context().textContent).toContain(`Loaded tick t${value}`);
+    expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe(String(value));
+    previous=newest;
+  }
+});
+
+test('F-SA-01 newest settled errors and successes cannot be overwritten by older poll outcomes',async()=>{
+  await mount();holdRunReads=true;
+  async function issue(){await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});return runReads.at(-1)!;}
+  const old=await issue(),newest=await issue();
+  await act(async()=>{newest(response({detail:'SYNTHETIC latest poll failure'},500));});
+  expect(screen.getByText('Reconnecting')).toBeTruthy();
+  await act(async()=>{old(response(runs));});
+  expect(screen.getByText('Reconnecting')).toBeTruthy();
+  const recovery=await issue();runs=runs.map(r=>({...r,tick:6}));
+  await act(async()=>{recovery(response(runs));});
+  expect(screen.getByText('Connected locally')).toBeTruthy();expect(context().textContent).toContain('Loaded tick t6');
+  const olderFailure=await issue(),latestSuccess=await issue();runs=runs.map(r=>({...r,tick:7}));
+  await act(async()=>{latestSuccess(response(runs));});
+  await act(async()=>{olderFailure(response({detail:'SYNTHETIC obsolete failure'},500));});
+  expect(screen.getByText('Connected locally')).toBeTruthy();expect(context().textContent).toContain('Loaded tick t7');
+  expect(screen.queryByText(/Service connection lost/)).toBeNull();
+});
+
+// F-SA-02: selection is validated only against an accepted frame's
+// authorized entity union, not against one canvas or a pending frame.
+test('F-SA-02 t4 to t1 replay clears an undiscovered private host, URL and empty Inspector only after acceptance',async()=>{
+  await mount();fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});chooseHost(OBSERVED_HOST);
+  const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.7);core.pan({x:17,y:29});});
+  defer=true;const historical=await tick(1);
+  expect(window.location.search).toContain(`selection=${OBSERVED_HOST}`);expect(context().textContent).toContain('Selection awaiting saved frame');
+  expect(core.destroyed()).toBe(false);expect(core.zoom()).toBe(.7);expect(core.pan()).toEqual({x:17,y:29});
+  fixture.frame.private_views.Red_0.native.known.hostname=fixture.frame.private_views.Red_0.native.known.hostname.filter(h=>h!==OBSERVED_HOST);
+  fixture.frame.private_views.Red_0.native.known.ip_address=fixture.frame.private_views.Red_0.native.known.ip_address.filter(ip=>ip!=='10.0.0.2');
+  fixture.frame.private_views.Red_0.research_evidence=fixture.frame.private_views.Red_0.research_evidence?.filter(e=>e.observed_tick<=1);
+  await finish(historical);
+  expect(context().textContent).toContain('Loaded tick t1');expect(context().textContent).toContain('No entity selected');
+  expect(window.location.search).not.toContain('selection=');expect(screen.queryByRole('button',{name:'Clear selected entity'})).toBeNull();
+  const inspector=screen.getByRole('complementary',{name:'Case file Inspector'});
+  expect(within(inspector).getByText('Follow the evidence.')).toBeTruthy();expect(inspector.querySelector('.inspector-body')?.textContent).not.toBe('');
+  expect(screen.getByRole('combobox',{name:'Inspect node'}).textContent).not.toContain(OBSERVED_HOST);
+  expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
+  expect(document.body.textContent).not.toContain(PEER_EVIDENCE);
+});
+
+test('F-SA-02 valid Story worker survives both graph modes, loading and frame refresh with the current camera',async()=>{
+  await mount();fireEvent.click(within(screen.getByRole('region',{name:'Simulation overview'})).getAllByRole('button')[0]);
+  for(const mode of ['Organization','Network']){
+    fireEvent.click(screen.getByRole('button',{name:mode}));expect(context().textContent).toContain('Selected Worker 0');
+    expect(window.location.search).toContain('selection=Red_0');expect(screen.getByRole('navigation',{name:'Available records for Red_0'})).toBeTruthy();
+  }
+  const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.65);core.pan({x:39,y:23});});
+  defer=true;const next=await tick(3);expect(window.location.search).toContain('selection=Red_0');expect(core.destroyed()).toBe(false);
+  await finish(next);expect(context().textContent).toContain('Selected Worker 0');
+  expect(renderer.cores.at(-1)!.zoom()).toBeCloseTo(.65);expect(renderer.cores.at(-1)!.pan()).toEqual({x:39,y:23});
+  expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('F-SA-02 valid host remains selected in Organization after a frame refresh without changing the team camera',async()=>{
+  await mount();chooseHost(OBSERVED_HOST);fireEvent.click(screen.getByRole('button',{name:'Organization'}));
+  expect(window.location.search).toContain(`selection=${OBSERVED_HOST}`);expect(context().textContent).toContain(OBSERVED_HOST);
+  const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.8);core.pan({x:21,y:32});});
+  defer=true;const next=await tick(3);await finish(next);
+  expect(window.location.search).toContain(`selection=${OBSERVED_HOST}`);expect(context().textContent).toContain(OBSERVED_HOST);
+  expect(renderer.cores.at(-1)!.zoom()).toBeCloseTo(.8);expect(renderer.cores.at(-1)!.pan()).toEqual({x:21,y:32});
+  expect(screen.getByRole('button',{name:'Organization'}).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('F-SA-02 failed frame loading retains selection until a successful frame can validate it',async()=>{
+  await mount();chooseHost(OWN_HOST);defer=true;const missing=await tick(1);
+  await finish(missing,1,'SYNTHETIC missing frame',404);
+  expect(window.location.search).toContain(`selection=${OWN_HOST}`);expect(screen.getByRole('alert').textContent).toContain('SYNTHETIC missing frame');
+  const recovery=await tick(2);await finish(recovery);
+  expect(context().textContent).toContain('Loaded tick t2');expect(context().textContent).toContain(OWN_HOST);
+  expect(window.location.search).toContain(`selection=${OWN_HOST}`);
+});
+
+test('F-SA-02 restored coordinator selection waits for run metadata before validating architecture',async()=>{
+  window.history.replaceState(null,'',`/?run=${TEST_RUN_ID}&mode=team&selection=Coordinator`);holdRunReads=true;
+  await mount();expect(window.location.search).toContain('selection=Coordinator');
+  const metadata=runReads.at(-1)!;await act(async()=>{metadata(response(runs));});
+  expect(context().textContent).toContain('Selected Coordinator');expect(window.location.search).toContain('selection=Coordinator');
+  expect(screen.getByRole('button',{name:'Organization'}).getAttribute('aria-pressed')).toBe('true');
 });

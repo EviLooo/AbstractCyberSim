@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowRight, Braces, Check, ChevronRight, CircleHelp, FlaskConical, FolderOpen, GitBranch, Layers3, Network as NetworkIcon, Pause, Play, Plus, Radio, Settings2, Shield, SkipForward, Square, Trash2, Upload, Users, X } from 'lucide-react';
 import Network from './Network';
 import type {ComplexityPreset} from './ComplexityEditor';
@@ -98,14 +98,18 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     let refreshSequence=0;
+    let settledSequence=0;
     const refresh = async () => {
       const sequence=++refreshSequence;
       const revision = runsRevision.current;
+      // A newer issued request does not invalidate a response. Only a newer
+      // settled response, a run revision or unmount can make it obsolete.
+      const canSettle=()=>alive && revision===runsRevision.current && sequence>=settledSequence;
       try {
         const data = await api<Run[]>('/runs?scope=all');
-        if (alive && sequence===refreshSequence && revision === runsRevision.current) { setRuns(data); setConnected(true); setConnectionError(''); }
-        if (!capabilities) { const info = await api<Capabilities>('/capabilities'); if (alive) applyCapabilities(info); }
-      } catch(e) { if (alive && sequence===refreshSequence) { setConnected(false); setConnectionError(e instanceof Error ? e.message : String(e)); } }
+        if (canSettle()) { settledSequence=sequence; setRuns(data); setConnected(true); setConnectionError(''); }
+        if (!capabilities) { const info = await api<Capabilities>('/capabilities'); if (canSettle()) { settledSequence=sequence; applyCapabilities(info); } }
+      } catch(e) { if (canSettle()) { settledSequence=sequence; setConnected(false); setConnectionError(e instanceof Error ? e.message : String(e)); } }
     };
     refresh();
     const timer = window.setInterval(refresh,1000);
@@ -141,6 +145,16 @@ export default function App() {
   useEffect(() => {
     if (frame && view !== 'truth' && !frame.private_views[view]) { setView(Object.keys(frame.private_views)[0] || 'unavailable'); setSelected(null);setScopeNotice(Object.keys(frame.private_views)[0] || 'unavailable'); }
   }, [frame,view]);
+
+  useLayoutEffect(()=>{
+    if(!frame || !active || selected===null)return;
+    // Validate the accepted scope's entity union, not one graph mode. The
+    // Organization actor inventory is structural; this grants no record access.
+    const hostAvailable=projectNetwork(frame,view).hosts.some(host=>host.id===selected);
+    const actorAvailable=Object.hasOwn(frame.private_views,selected);
+    const coordinatorAvailable=selected==='Coordinator' && active?.architecture==='hierarchy';
+    if(!hostAvailable && !actorAvailable && !coordinatorAvailable)setSelected(null);
+  },[frame,view,selected,active?.architecture]);
 
   useEffect(() => {
     setResolvedConfig(null); setConfigError('');
