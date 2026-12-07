@@ -15,6 +15,8 @@ from backend.app.storage import digest, now
 from backend.app.transport import MessageBus
 from backend.app.baselines import describe_policy
 from backend.app.diagnostics import structure, reduce_decisions
+from backend.app.hierarchy_v2 import enabled as goal_delegation, GoalCognition, GoalOrganization, visible_ids as goal_visible_ids
+from packages.contracts.delegation import VERSION as GOAL_TREATMENT, LIFECYCLE_VERSION
 from packages.contracts.module_registry import compile_modules
 
 TERMINAL = {"completed", "stopped", "errored", "interrupted"}
@@ -43,6 +45,10 @@ class Run(CheckpointRun):
         self.frames = []
         self.meta = {"id": self.id, "name": config.name, "status": "initializing", "purpose": config.purpose, "manual_intervention": False, "tick": 0, "architecture": config.team.architecture, "workers": config.team.workers, "reasoners": config.team.workers + int(config.team.architecture == "hierarchy"), "created_at": now(), "updated_at": now(), "termination_reason": None, "world_id": None, "config_hash": digest(config.model_dump()), "code_fingerprint": source_fingerprint()}
         self.meta["profile"] = config.scenario.profile
+        if goal_delegation(config):
+            self.meta.update(organization_treatment=GOAL_TREATMENT, experimental=True,
+                             eligible_for_scientific_comparison=False, goal_lifecycle_version=LIFECYCLE_VERSION,
+                             checkpoint_restore_policy='blocked_unqualified_v2')
         self.meta.update(ownership or {})
         condition = config.model_dump()
         for field in ["name", "purpose", "schema_version"]:
@@ -56,7 +62,15 @@ class Run(CheckpointRun):
         self.store.write_json(self.directory / "config.json", config.model_dump())
         self.store.update(self.meta)
         self.engine = EngineBridge(self.directory / "engine.stderr.log", config.scenario.profile)
-        self.cognition = Cognition(config.cognition, self.directory / "provider-transcripts.jsonl")
+        cognition = GoalCognition if goal_delegation(config) else Cognition
+        self.cognition = cognition(config.cognition, self.directory / "provider-transcripts.jsonl")
+
+    async def restore_checkpoint(self, parent, tick):
+        # V2 lifecycle/decision state has not been qualified against native
+        # checkpoint restoration. Fail before reading/restoring an engine state.
+        if goal_delegation(self.config) or parent.get('organization_treatment') == GOAL_TREATMENT:
+            raise ValueError('Hierarchy V2 checkpoint restore is unqualified and blocked; saved replay remains available')
+        return await super().restore_checkpoint(parent, tick)
 
     async def initialize(self):
         try:
@@ -68,8 +82,9 @@ class Run(CheckpointRun):
                 settings = SimpleNamespace(enabled=True, **self.config.scenario.research.evidence.model_dump())
             self.memory = {a: PrivateMemory(a, settings, self.config.cognition, self.config.scenario.profile in ("enterprise_cc4", "enterprise_cc4_research")) for a in self.actors}
             self.bus = MessageBus(self.config.communication, self.actors, self.config.team.architecture)
-            self.organization = Organization(self.config, self.actors)
-            self.meta['organization_version'] = ORGANIZATION_VERSION
+            organization = GoalOrganization if goal_delegation(self.config) else Organization
+            self.organization = organization(self.config, self.actors)
+            self.meta['organization_version'] = GOAL_TREATMENT if goal_delegation(self.config) else ORGANIZATION_VERSION
             self.relay_evidence = {}
             for a in self.actors:
                 if self.config.scenario.research:
@@ -86,7 +101,7 @@ class Run(CheckpointRun):
                 self.meta["feasibility_status"] = qualification["status"]
                 excluded = self.config.purpose == "evaluation" and qualification["status"] != "native_witness_validated"
             self.store.write_json(self.directory / "world.json", result.pop("world"))
-            self.store.write_json(self.directory / "manifest.json", {"schema_version": self.config.schema_version, "versions": versions, "config_hash": self.meta["config_hash"], "code_fingerprint": self.meta["code_fingerprint"], "prompt_hashes": self.cognition.prompt_hashes, "world_id": self.meta["world_id"], "complexity": self.modules, "baseline": describe_policy(self.config.cognition.scripted_policy), "organization": {"version": ORGANIZATION_VERSION, "assignment_eligibility": "Owned mechanical prerequisites and locally visible original citations; independent of strategy ranking"}, "structural_diagnostics": self.structural_diagnostics, "qualification": qualification or "Software prototype; enterprise research calibration pending"})
+            self.store.write_json(self.directory / "manifest.json", {"schema_version": self.config.schema_version, "versions": versions, "config_hash": self.meta["config_hash"], "code_fingerprint": self.meta["code_fingerprint"], "prompt_hashes": self.cognition.prompt_hashes, "world_id": self.meta["world_id"], "complexity": self.modules, "baseline": describe_policy(self.config.cognition.scripted_policy), "organization": {"version": self.meta['organization_version'], "assignment_eligibility": "Scoped objectives and owned mechanical prerequisites; exploration only" if goal_delegation(self.config) else "Owned mechanical prerequisites and locally visible original citations; independent of strategy ranking"}, "structural_diagnostics": self.structural_diagnostics, "qualification": qualification or "Software prototype; enterprise research calibration pending"})
             if excluded:
                 self.meta.update(status="errored", termination_reason="unverified_world",
                     error="Research world is unverified; excluded from evaluation. See qualification.json")
@@ -104,6 +119,16 @@ class Run(CheckpointRun):
     def persist(self, result):
         frame = dict(result, complexity=self.modules, status=self.meta["status"], messages=self.bus.snapshot(), communication_topology=self.bus.topology(result["tick"]), private_views={a: self.memory[a].public_view(self.mission(), self.budget()) for a in self.actors}, coordinator={"delivered_reports": copy.deepcopy(self.organization.reports), "assignments": copy.deepcopy(self.organization.assignments)} if self.config.team.architecture == "hierarchy" else None, cognition=self.cognition.summary(), manual_intervention=self.meta["manual_intervention"])
         frame["decisions"] = copy.deepcopy(result.get("decisions", {}))
+        if goal_delegation(self.config):
+            objectives = [m for m in frame["messages"] if m["kind"] == "objective"]
+            frame["delegation"] = {"version": GOAL_TREATMENT, "issued_objective_envelopes": len(objectives),
+                "delivered_objective_envelopes": sum(m["status"] == "delivered" for m in objectives),
+                "completion_claims_are_not_native_proof": True, 'lifecycle_version': LIFECYCLE_VERSION,
+                'worker_states': copy.deepcopy(self.organization.worker_states),
+                'coordinator_states': copy.deepcopy(self.organization.coordinator_states),
+                'review_reasons': list(self.organization.review_reasons),
+                'ignored_report_ids': list(self.organization.ignored_report_ids),
+                'coordinator_reviewed': self.organization.last_review_tick == result['tick']}
         frame["diagnostics"] = {"structure": self.structural_diagnostics,
             "behavior": reduce_decisions(self.frames + [frame])}
         self.frames.append(frame)
@@ -140,7 +165,8 @@ class Run(CheckpointRun):
                 groups = {}
                 for eid in m["evidence_ids"]:
                     origin = eid.split(":", 1)[0]
-                    authorized = m["sender"] == origin or (m["sender"] == "Coordinator" and m["kind"] == "assignment" and eid in self.relay_evidence and self.relay_evidence[eid] <= m["created_tick"])
+                    relay_kind = m["kind"] == "assignment" or (goal_delegation(self.config) and m["kind"] == "objective")
+                    authorized = m["sender"] == origin or (m["sender"] == "Coordinator" and relay_kind and eid in self.relay_evidence and self.relay_evidence[eid] <= m["created_tick"])
                     if origin in self.memory and self.memory[origin].temporal:
                         authorized = authorized and any(o["evidence_id"] == eid and o.get("received_tick", o["tick"]) <= m["created_tick"] for o in self.memory[origin].observations)
                     if origin in self.actors and authorized:
@@ -187,7 +213,10 @@ class Run(CheckpointRun):
                         from packages.contracts.research_catalog import PUBLIC_CATALOG
                         coord_view["catalog"] = copy.deepcopy(PUBLIC_CATALOG)
                     defaults = self.organization.scripted_assignments()
-                    tasks = await self.cognition.coordinator(coord_view, defaults) if coord_view["delivered_reports"] else {}
+                    review_due = bool(coord_view['delivered_reports']) and (not goal_delegation(self.config) or bool(coord_view['review_reasons']))
+                    tasks = await self.cognition.coordinator(coord_view, defaults) if review_due else {}
+                    if goal_delegation(self.config) and review_due:
+                        self.organization.last_review_tick = tick
                     if self.config.scenario.research:
                         tasks, rejected = self.organization.admit_hierarchy_assignments(tasks,tick)
                         for rejection in rejected:
@@ -196,7 +225,7 @@ class Run(CheckpointRun):
                         if actor in self.bus.neighbors("Coordinator"):
                             if self.config.scenario.research:
                                 task = dict(task, coordination_reports=self.organization.reported_progress(actor))
-                            self.bus.enqueue("Coordinator", [actor], "assignment", task, task["evidence_ids"], tick)
+                            self.bus.enqueue("Coordinator", [actor], getattr(self.organization, "assignment_kind", "assignment"), task, task["evidence_ids"], tick)
                 proposals = {}
                 organization_rejections = {}
                 requests = []
@@ -205,7 +234,10 @@ class Run(CheckpointRun):
                 tick_budget = self.budget()
 
                 def accept(actor, proposed, assigned):
-                    if self.config.team.architecture == "hierarchy" and proposed["action"] != "Sleep" and key(proposed) != key(assigned):
+                    if goal_delegation(self.config) and not self.organization.permits(self.memory[actor], proposed, tick):
+                        organization_rejections[actor] = {"proposal": proposed, "gate_rejection": "organization", "rejection": "Worker action lacks a live delivered objective, owned prerequisites, visible evidence or permitted scope"}
+                        proposals[actor] = {"action": "Sleep", "rationale": "Objective organization gateway rejected this action"}
+                    elif not goal_delegation(self.config) and self.config.team.architecture == "hierarchy" and proposed["action"] != "Sleep" and key(proposed) != key(assigned):
                         organization_rejections[actor] = {"proposal": proposed, "gate_rejection": "organization", "rejection": "Hierarchy worker action does not match a locally eligible delivered assignment"}
                         proposals[actor] = {"action": "Sleep", "rationale": "Organization gateway rejected an unassigned action"}
                     else:
@@ -218,10 +250,15 @@ class Run(CheckpointRun):
                         continue
                     preferred = self.organization.preferred(memory, tick)
                     if actor in overrides:
-                        proposals[actor] = overrides[actor]
+                        if goal_delegation(self.config):
+                            accept(actor, overrides[actor], preferred)
+                        else:
+                            proposals[actor] = overrides[actor]
                         continue
                     view = memory.public_view(self.mission(), copy.deepcopy(tick_budget) if parallel else self.budget())
                     view["eligible_candidates"] = candidates(memory)
+                    if goal_delegation(self.config):
+                        view = self.organization.decision_view(memory, view, tick)
                     assigned = self.organization.assigned(memory, tick) if self.config.scenario.research and self.config.team.architecture == 'hierarchy' else preferred
                     if parallel:
                         requests.append((actor, copy.deepcopy(view), copy.deepcopy(preferred)))
@@ -252,7 +289,8 @@ class Run(CheckpointRun):
                     if label == "AttemptAccess" and proposal.get("method") == "credential_login":
                         available = available and proposal.get("token_ref") in memory.view.get("possessed_tokens", [])
                     if proposal.get("basis_evidence_ids"):
-                        visible = {r["evidence_id"] for r in memory.research_evidence} | set(memory.evidence_ids())
+                        visible = (goal_visible_ids(memory) if goal_delegation(self.config)
+                                   else {r["evidence_id"] for r in memory.research_evidence} | set(memory.evidence_ids()))
                         available = available and set(proposal["basis_evidence_ids"]) <= visible
                     if not available:
                         organization_rejections[actor] = {"proposal": proposal, "gate_rejection": "private_evidence", "rejection": "Target/service evidence has not been delivered to this worker", "preconditions": {"private_evidence_available": False}}
@@ -292,6 +330,9 @@ class Run(CheckpointRun):
                             report["belief_epoch"] = memory.epoch
                         if memory.temporal:
                             report.update(belief_epoch=memory.epoch, evidence_age_summary={"stale": sum(r["stale"] for r in memory.ledger.snapshot(tick)["records"])})
+                        if goal_delegation(self.config):
+                            report["objective_progress"] = self.organization.progress_report(memory, self.cognition, tick,
+                                next(record for record in result["actions"] if record["actor"] == actor))
                         self.bus.enqueue(actor, self.bus.neighbors(actor), "report", report, memory.evidence_ids(), tick)
                     elif self.config.team.architecture == "swarm":
                         actual = next(record["proposal"] for record in result["actions"] if record["actor"] == actor)
