@@ -136,3 +136,64 @@ button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visi
 .danger-button:hover:not(:disabled) { background: #74251d; }
 .delete-environment-error { margin-top: 12px; color: #8d342a; overflow-wrap: anywhere; }
 .delete-environment-notice { margin-bottom: 12px; padding: 9px 13px; border: 1px solid #dce4db; border-radius: 6px; background: #edf4ed; color: #314d40; }
+
+/* Integration Slice A: functional composition only; retain main's visual identity. */
+.workbench-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(340px,1fr);align-items:start;gap:20px}
+.workbench-map,.workbench-casefile,.investigation-workspace,.evidence-sections{min-width:0}
+.workbench-casefile{display:grid;gap:16px}.workbench-casefile .inspector{width:auto;position:static;max-height:none}
+.context-bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding:16px;margin:16px 0;background:#fff;border:1px solid #cbd8d0;border-radius:10px}
+.context-scope{display:grid;gap:4px}.context-boundary{flex:1;min-width:180px}.context-state{display:grid;gap:4px}.context-selection{display:flex;align-items:center;gap:8px}
+.scope-notice{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding:14px;border:1px solid #b7cfc4;background:#edf6f1;margin-bottom:16px;border-radius:8px}.scope-notice p{margin:6px 0}.scope-notice-actions{display:flex;align-items:center;gap:8px}
+.investigation-workspace{background:#fff;border:1px solid #d5ddd6;border-radius:10px;overflow:hidden}.investigation-navigation [role=tablist]{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:1px solid #d5ddd6}
+.investigation-navigation [role=tab]{padding:10px;background:#f1f4ee;color:#243833;border:1px solid transparent;border-radius:6px;font:inherit;cursor:pointer}.investigation-navigation [aria-selected=true]{border-color:#366661;background:#e5f0ea;font-weight:600}
+.investigation-count{margin-left:6px;font-size:12px}.investigation-caption{padding:0 14px;color:#4b6258;font-size:13px;line-height:1.6}
+.investigation-workspace [role=tabpanel]{padding:0 10px 12px}.investigation-workspace [role=tabpanel][hidden]{display:none}.decision-action-layout{display:grid;gap:14px}
+.investigation-evidence-layout{display:grid;gap:12px}.evidence-index{display:flex;flex-wrap:wrap;gap:10px;padding:10px}.evidence-index a,.record-link{color:#245d50;text-decoration:underline;text-underline-offset:3px}.record-link{border:0;background:transparent;font:inherit;cursor:pointer;padding:4px 2px;overflow-wrap:anywhere}
+.evidence-section{scroll-margin-top:16px}.investigation-workspace table{width:100%;min-width:0}.investigation-workspace td,.investigation-workspace th{overflow-wrap:anywhere;max-width:230px}.decision-options,.timeline-scroll{overflow-x:auto;max-width:100%}
+.inspector-record-links{display:grid;gap:4px}.record-navigation-notice{margin:12px;padding:12px;border-left:4px solid #366661;background:#edf6f1;color:#243833}.evidence-citations{font-size:13px;overflow-wrap:anywhere}
+[data-record-highlight=true]{background:#e1eee5!important;outline:2px solid #366661;outline-offset:-2px;color:#203b31!important}[data-record-highlight=true] td,[data-record-highlight=true] small,[data-record-highlight=true] a,[data-record-highlight=true] .record-link{color:#203b31!important;background:transparent}
+:where(.context-bar,.scope-notice,.investigation-workspace,.inspector,.graph-tools) :focus-visible,[data-record-highlight=true]:focus-visible{outline:3px solid #245f91;outline-offset:3px}
+.casefile-usage{background:#fff;border:1px solid #d5ddd6;border-radius:8px;padding:14px;margin:16px 0}.casefile-usage strong{display:block;font-size:24px;margin:8px 0}
+.graph-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:12px;border-bottom:1px solid #d5ddd6}.graph-camera{display:flex;gap:6px;align-items:center}.graph-node-picker{display:grid;gap:4px;flex:1;min-width:160px}.graph-zoom{min-width:46px;text-align:center}.graph-selection{padding:10px 14px;font-size:13px}.graph-stage{position:relative}.graph-empty{padding:14px}.graph-legend{flex-wrap:wrap}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:1180px){.workbench-layout{grid-template-columns:minmax(0,1fr)}.workbench-casefile{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:768px){.context-bar{align-items:stretch}.context-scope,.context-selection{width:100%}.investigation-navigation [role=tab]{flex:1 1 42%}.graph-tools>button{width:100%}.graph-camera{flex-wrap:wrap}.scope-notice-actions{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.investigation-workspace *{scroll-behavior:auto!important;transition:none!important}}
+
+/* PR5 R2: targeted Laboratory composition; team shell and other pages retained. */
+.workbench-shell .workspace:has(.laboratory-workbench) .page-heading{padding:18px 0 12px}
+.workbench-shell .workspace:has(.laboratory-workbench) .page-heading h1{font-size:26px}
+.workbench-shell .workspace:has(.laboratory-workbench) .page-heading p{margin-top:4px}
+.workbench-shell .laboratory-workbench .run-toolbar{padding:8px 0;margin:0;min-height:0}
+.workbench-shell .laboratory-workbench .context-bar{padding:10px 12px;margin:8px 0;gap:8px 16px}
+.workbench-shell .laboratory-workbench .context-boundary{margin:0;font-size:12px}
+.workbench-shell .laboratory-workbench .context-state{font-size:13px}
+.workbench-shell .laboratory-workbench .scope-notice{flex-basis:100%;margin:0;padding:8px 10px;font-size:12px}
+.workbench-shell .laboratory-workbench .scope-notice p{margin:3px 0}
+.workbench-shell .laboratory-workbench .run-overview{padding:14px 16px;margin:10px 0;gap:10px 16px}
+.workbench-shell .laboratory-workbench .overview-goal h2{font-size:20px;line-height:1.35}
+.workbench-shell .laboratory-workbench .overview-goal p{margin:4px 0;font-size:13px;line-height:1.5}
+.workbench-shell .laboratory-workbench .agent-activities{padding-top:10px;margin-top:0;gap:8px}
+.workbench-shell .laboratory-workbench .agent-activity{padding:10px 12px;gap:4px}
+.workbench-shell .laboratory-workbench .agent-activity[aria-pressed=true]{border-color:#2864b4;box-shadow:inset 3px 0 #2864b4}
+.workbench-shell .laboratory-workbench .objective-details{margin:8px 0;font-size:13px}
+.workbench-shell .laboratory-workbench .workbench-layout{gap:16px;grid-template-columns:minmax(0,1.4fr) minmax(360px,1fr)}
+.workbench-shell .laboratory-workbench .workbench-casefile{gap:10px}
+.workbench-shell .laboratory-workbench .inspector-body{padding:12px 16px;max-height:none}
+.workbench-shell .laboratory-workbench .inspector-start h3{margin:0 0 4px;font-size:15px}
+.workbench-shell .laboratory-workbench .inspector-start p{margin:0;font-size:13px;line-height:1.55}
+.workbench-shell .laboratory-workbench .panel-heading{padding:12px 16px}
+.workbench-shell .laboratory-workbench .network-header{padding:10px 12px}
+.workbench-shell .laboratory-workbench .graph-context{padding:8px 12px}
+.workbench-shell .laboratory-workbench .graph-tools{padding:8px 12px}
+.workbench-shell .laboratory-workbench .graph-selection{padding:6px 12px}
+.workbench-shell .laboratory-workbench .casefile-usage{padding:8px 12px;margin:10px 0;font-size:12px}
+.workbench-shell .laboratory-workbench .casefile-usage>div{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+.workbench-shell .laboratory-workbench .casefile-usage strong{display:inline;font-size:16px;margin:0}
+.workbench-shell .laboratory-workbench .casefile-usage details{flex-basis:100%}
+.workbench-shell .laboratory-workbench .record-navigation-notice{background:#fff4d6;color:#533b12;border-color:#a7680d}
+.workbench-shell .laboratory-workbench [data-record-highlight=true]{background:#fff0c2!important;color:#49320c!important;outline-color:#a7680d}
+.workbench-shell .laboratory-workbench [data-record-highlight=true] :is(td,small,a,.record-link){color:#49320c!important;background:transparent}
+.workbench-shell .laboratory-workbench [data-record-highlight=true]:focus-visible{outline:3px solid #245f91;outline-offset:3px}
+@media(max-width:1180px){.laboratory-workbench .workbench-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:768px){.laboratory-workbench .context-selection{width:auto}.laboratory-workbench .context-scope{width:100%}.laboratory-workbench .run-toolbar{gap:8px;flex-wrap:wrap}.laboratory-workbench .run-buttons{flex-wrap:wrap}.workbench-shell .laboratory-workbench .run-overview{padding:12px}.laboratory-workbench .workbench-layout{gap:12px}}

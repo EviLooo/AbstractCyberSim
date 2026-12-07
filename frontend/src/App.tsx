@@ -1,19 +1,19 @@
 import {seconds,pricedDollars,actorDollars} from './formatMetrics';
 import {hierarchyLabel} from './HierarchySettings';
 import ObjectiveProgress from './ObjectiveProgress';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
 import { Activity, ArrowDownToLine, ArrowRight, Braces, Check, ChevronRight, CircleHelp, FlaskConical, FolderOpen, GitBranch, Layers3, Network as NetworkIcon, Pause, Play, Plus, Radio, Settings2, Shield, SkipForward, Square, Trash2, Upload, Users, X } from 'lucide-react';
 import Network from './Network';
-import ActionEvidence from './ActionEvidence';
-import EnvironmentEvidence from './EnvironmentEvidence';
-import RouteEvidence from './RouteEvidence';
-import MissionEvidence from './MissionEvidence';
-import DecisionEvidence from './DecisionEvidence';
 import type {ComplexityPreset} from './ComplexityEditor';
-import BeliefEvidence from './BeliefEvidence';
 import ExperimentPlanner from './experiments/ExperimentPlanner';
 import EpisodeSettings from './EpisodeSettings';
-import ResearchEvidence from './ResearchEvidence';
+import ContextBar from './ContextBar';
+import InvestigationPanel from './InvestigationPanel';
+import LLMUsage from './LLMUsage';
+import WorkbenchLayout from './laboratory/WorkbenchLayout';
+import RunControls from './laboratory/RunControls';
+import {InvestigationNavigationProvider,InspectorRecordLinks,useInvestigationNavigation} from './InvestigationNavigation';
 import KnowledgeInspector from './KnowledgeInspector';
 import SimpleSetup from './SimpleSetup';
 import RunOverview from './RunOverview';
@@ -51,7 +51,9 @@ export default function App() {
   const [configError, setConfigError] = useState('');
   const [runs, setRuns] = useState<Run[]>([]);
   const [activeId, setActiveId] = useState<string | null>(restored.run);
-  const [frame, setFrame] = useState<Frame | null>(null);
+  const [frameLoad,setFrameLoad]=useState<{key:string;runId:string;data:Frame|null;error:string|null}|null>(null);
+  const [frameRevision,setFrameRevision]=useState(0);
+  const [scopeNotice,setScopeNotice]=useState<string|null>(null);
   const [replayTick, setReplayTick] = useState<number | null>(restored.tick);
   const [graphMode, setGraphMode] = useState<'network' | 'team'>(restored.mode);
   const [view, setView] = useState(restored.view);
@@ -81,7 +83,17 @@ export default function App() {
   const savedRunsTitle = useRef<HTMLHeadingElement>(null);
   const normalRuns = runs.filter(run=>!run.batch_id);
   const active = runs.find(r => r.id === activeId) || null;
-  const select = useCallback((id: string) => setSelected(id), []);
+  const select = useCallback((id: string|null) => setSelected(id), []);
+  const selectStoryAgent=useCallback((id:string)=>{setGraphMode('team');setSelected(id);},[]);
+
+  const frameKey=JSON.stringify([activeId,replayTick,replayTick===null?active?.tick:null,active?.status,connected,frameRevision]);
+  const frame=frameLoad?.key===frameKey?frameLoad.data:null;
+  const framePending=!!activeId&&frameLoad?.key!==frameKey;
+  const frameError=frameLoad?.key===frameKey?frameLoad.error:null;
+  const canvasFrame=frameLoad?.runId===activeId?frameLoad.data:null;
+  const recordNavigation=useInvestigationNavigation(frame,view,activeId,selected,JSON.stringify([frameKey,page,graphMode]));
+  function seekReplayTick(tick:number|null){setFrameRevision(value=>value+1);setReplayTick(tick);}
+  function changeScope(next:string){if(next===view)return;setView(next);setSelected(null);setScopeNotice(next);}
 
   const applyCapabilities = useCallback((data:Capabilities) => {
     const researchDefault=data.profiles.find(p=>p.id==='enterprise_cc4_research')?.default_config ?? data.default_config;
@@ -91,13 +103,19 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
+    let refreshSequence=0;
+    let settledSequence=0;
     const refresh = async () => {
+      const sequence=++refreshSequence;
       const revision = runsRevision.current;
+      // A newer issued request does not invalidate a response. Only a newer
+      // settled response, a run revision or unmount can make it obsolete.
+      const canSettle=()=>alive && revision===runsRevision.current && sequence>=settledSequence;
       try {
         const data = await api<Run[]>('/runs?scope=all');
-        if (alive && revision === runsRevision.current) { setRuns(data); setConnected(true); setConnectionError(''); }
-        if (!capabilities) { const info = await api<Capabilities>('/capabilities'); if (alive) applyCapabilities(info); }
-      } catch(e) { if (alive) { setConnected(false); setConnectionError(e instanceof Error ? e.message : String(e)); } }
+        if (canSettle()) { settledSequence=sequence; setRuns(data); setConnected(true); setConnectionError(''); }
+        if (!capabilities) { const info = await api<Capabilities>('/capabilities'); if (canSettle()) { settledSequence=sequence; applyCapabilities(info); } }
+      } catch(e) { if (canSettle()) { settledSequence=sequence; setConnected(false); setConnectionError(e instanceof Error ? e.message : String(e)); } }
     };
     refresh();
     const timer = window.setInterval(refresh,1000);
@@ -113,16 +131,25 @@ export default function App() {
 
   useEffect(() => {
     if (!activeId) return;
-    const sequence = ++requestSequence.current;
-    api<Frame>(`/runs/${activeId}/frame${replayTick === null ? '' : '?tick=' + replayTick}`).then(data => { if (requestSequence.current === sequence) setFrame(data); }).catch(e => { if (requestSequence.current === sequence) setError(e.message); });
-    return () => { requestSequence.current++; };
-  }, [activeId, active?.tick, active?.status, replayTick, connected]);
+    const sequence=++requestSequence.current;
+    api<Frame>(`/runs/${activeId}/frame${replayTick===null?'':'?tick='+replayTick}`).then(data=>{
+      if(requestSequence.current!==sequence)return;
+      if(!Number.isInteger(data.tick)||data.tick<0||(replayTick!==null&&data.tick!==replayTick))throw new Error('Saved frame does not match the requested tick');
+      setFrameLoad({key:frameKey,runId:activeId,data,error:null});
+    }).catch(e=>{if(requestSequence.current===sequence)setFrameLoad({key:frameKey,runId:activeId,data:null,error:e instanceof Error?e.message:String(e)});});
+    return()=>{requestSequence.current++;};
+  },[frameKey]);
 
-  useEffect(() => {
-    if (!replayPlaying || !active) return;
-    const timer = window.setInterval(() => setReplayTick(t => { const next = (t ?? 0) + 1; if (next > active.tick) { setReplayPlaying(false); return active.tick; } return next; }), 500);
-    return () => clearInterval(timer);
-  }, [replayPlaying, active?.tick]);
+
+  useEffect(()=>{
+    if(!replayPlaying||!active)return;
+    const timer=window.setInterval(()=>{
+      const next=(replayTick??0)+1;
+      if(next>active.tick){setReplayPlaying(false);return;}
+      seekReplayTick(next);
+    },500);
+    return()=>clearInterval(timer);
+  },[replayPlaying,active?.tick,replayTick]);
 
   useEffect(() => {
     const query = writeLocation({page,run:activeId,tick:replayTick,mode:graphMode,view,selection:selected});
@@ -130,8 +157,18 @@ export default function App() {
   }, [page,activeId,replayTick,graphMode,view,selected]);
 
   useEffect(() => {
-    if (frame && view !== 'truth' && !frame.private_views[view]) { setView(Object.keys(frame.private_views)[0] || 'unavailable'); setSelected(null); }
+    if (frame && view !== 'truth' && !frame.private_views[view]) { setView(Object.keys(frame.private_views)[0] || 'unavailable'); setSelected(null);setScopeNotice(Object.keys(frame.private_views)[0] || 'unavailable'); }
   }, [frame,view]);
+
+  useLayoutEffect(()=>{
+    if(!frame || !active || selected===null)return;
+    // Validate the accepted scope's entity union, not one graph mode. The
+    // Organization actor inventory is structural; this grants no record access.
+    const hostAvailable=projectNetwork(frame,view).hosts.some(host=>host.id===selected);
+    const actorAvailable=Object.hasOwn(frame.private_views,selected);
+    const coordinatorAvailable=selected==='Coordinator' && active?.architecture==='hierarchy';
+    if(!hostAvailable && !actorAvailable && !coordinatorAvailable)setSelected(null);
+  },[frame,view,selected,active?.architecture]);
 
   useEffect(() => {
     setResolvedConfig(null); setConfigError('');
@@ -145,11 +182,11 @@ export default function App() {
   const configurationReady = !!resolvedConfig && JSON.stringify(config) === JSON.stringify(resolvedConfig);
   async function createRun() {
     if (!resolvedConfig || !configurationReady) return;
-    await perform(async () => { const created = await api<Run>('/runs', 'POST', resolvedConfig); setRuns(r => [created, ...r.filter(run => run.id !== created.id)]); setActiveId(created.id); setFrame(null); setReplayTick(null); setSelected(null); setView('truth'); setShowConfig(false); setShowAdvanced(false); });
+    await perform(async () => { const created = await api<Run>('/runs', 'POST', resolvedConfig); runsRevision.current+=1; setRuns(r => [created, ...r.filter(run => run.id !== created.id)]); setActiveId(created.id); setFrameLoad(null);setFrameRevision(value=>value+1); setReplayTick(null); setSelected(null); setView('truth');setScopeNotice(null);setReplayPlaying(false); setShowConfig(false); setShowAdvanced(false); });
   }
   async function control(command: string, body?: unknown) {
     if (!active) return;
-    await perform(async () => { const changed = await api<Run>(`/runs/${active.id}/${command === 'step' ? 'step' : 'control/' + command}`, 'POST', body ?? (command === 'step' ? { overrides: {} } : undefined)); setRuns(r => r.map(item => item.id === changed.id ? changed : item)); setReplayTick(null); });
+    await perform(async () => { const changed = await api<Run>(`/runs/${active.id}/${command === 'step' ? 'step' : 'control/' + command}`, 'POST', body ?? (command === 'step' ? { overrides: {} } : undefined)); runsRevision.current+=1; setRuns(r => r.map(item => item.id === changed.id ? changed : item)); seekReplayTick(null); });
   }
   async function resumeCheckpoint(tokenBudget?:number) {
     if (!active) return;
@@ -161,12 +198,14 @@ export default function App() {
     }
     await perform(async () => {
       const continued = await api<Run>(`/runs/${active.id}/resume?tick=${tick}${tokenBudget===undefined?'':'&token_budget='+tokenBudget}`, 'POST');
+      runsRevision.current+=1;
       setRuns(runs => runs.map(run => run.id === continued.id ? continued : run));
       setResumeBudget(null);
       openRun(continued);
+
     });
   }
-  function openRun(run: Run) { setActiveId(run.id); setReplayTick(null); setSelected(null); setFrame(null); setView('truth'); setReplayPlaying(false); setShowAdvanced(false); setPage('laboratory'); }
+  function openRun(run: Run) { setActiveId(run.id); setReplayTick(null); setSelected(null); setFrameLoad(null);setFrameRevision(value=>value+1); setView('truth');setScopeNotice(null); setReplayPlaying(false); setShowAdvanced(false); setPage('laboratory'); }
   function forgetDeletedRun(id: string) {
     runsRevision.current += 1;
     setRuns(current => current.filter(run => run.id !== id));
@@ -177,11 +216,11 @@ export default function App() {
     if (activeId === id) {
       requestSequence.current += 1;
       setActiveId(null);
-      setFrame(null);
+      setFrameLoad(null);setFrameRevision(value=>value+1);
       setReplayTick(null);
       setReplayPlaying(false);
       setSelected(null);
-      setView('truth');
+      setView('truth');setScopeNotice(null);
     }
     setDeleteNotice('Environment moved to local trash.');
     requestAnimationFrame(() => savedRunsTitle.current?.focus());
@@ -221,21 +260,17 @@ export default function App() {
       {page === 'laboratory' && <>
         <div className="page-heading"><div className="heading-row"><div><h1>{active ? active.name : 'Explore a simulation'}</h1><p>{active ? 'Follow the goal, the agents, and their progress.' : 'Configure a team. Initialize a world. Follow every action through the simulation.'}</p></div><div className="environment-heading-actions">{active && <button className="secondary" onClick={() => setConfigurationRun(active)}><Braces size={16} aria-hidden="true"/> View configuration</button>}<button className="secondary" onClick={() => setShowConfig(true)}><Settings2 size={16}/>{active ? 'New environment' : 'Configuration'}</button></div></div></div>
         {!active && <div className="onboarding-layout"><section className="setup-panel"><div className="panel-heading"><Settings2 size={16}/><h2>Environment setup</h2><span>01</span></div><div className="setup-body">{configEditor}</div></section><SimulationWelcome onPlan={()=>setPage('experiments')}/></div>}
-        {active && <>
-          <div className="run-toolbar"><div className="run-tags"><Status value={active.termination_reason==='token_budget'?'token_budget':active.status==='completed' && active.error ? 'errored' : active.status}/><span>Step {frame?.tick ?? 0}</span><span><Users size={14}/>{active.workers} {active.workers===1?'agent':'agents'}</span><span>{active.architecture==='hierarchy'?hierarchyLabel(active.hierarchy_mode):active.architecture==='swarm'?'Peer coordination':'Independent'}</span><span>{frame?.cognition.is_llm?(frame.cognition.provider==='openai'?'OpenAI model':'Local AI model'):'Programmed rules'}</span>{active.resumed_from_tick!=null&&<span className="chip">Continued from step {active.resumed_from_tick}</span>}{active.parent_run_id&&<span className="chip">Resumed from step {active.parent_tick}</span>}{active.token_allowance!=null&&<span className="chip">Token allowance {active.token_allowance.toLocaleString()}</span>}{active.batch_id&&<span className="chip">Managed in Experiment planner</span>}{replayTick!==null&&<span className="chip">Viewing saved step {frame?.tick ?? replayTick}</span>}{active.manual_intervention&&<span className="manual-chip">Manually changed</span>}</div><div className="run-buttons">{active.checkpoint_tick != null && <button className="secondary" disabled={busy || active.status === 'running' || active.status === 'paused' || active.status === 'ready' || (active.status === 'completed' && !active.error)} onClick={()=>resumeCheckpoint()}>Resume this run from step {active.checkpoint_tick}</button>}<button className="secondary" disabled={busy || !live || active.status === 'running'} onClick={() => control('step')}><SkipForward size={15}/> Step</button><button className="primary" disabled={busy || !live} onClick={() => control(active.status === 'running' ? 'pause' : 'start')}>{active.status === 'running' ? <Pause size={15}/> : <Play size={15}/>} {active.status === 'running' ? 'Pause' : 'Run'}</button><button className="icon-button" disabled={busy || !live} aria-label="Stop run" title="Stop this run and close its simulator" onClick={() => control('stop')}><Square size={16}/></button></div></div>
-          {frame && <><RunOverview frame={frame} view={view} onSelect={select}/><ObjectiveProgress frame={frame} view={view}/></>}
-          <div className="lab-layout clean-map-layout"><section className="network-panel"><div className="network-header"><div className="segmented"><button className={graphMode === 'network' ? 'active' : ''} onClick={() => setGraphMode('network')}><NetworkIcon size={15}/> Network</button><button className={graphMode === 'team' ? 'active' : ''} onClick={() => setGraphMode('team')}><Users size={15}/> Organization</button></div><label className="view-picker"><Radio size={13}/><select aria-label="Knowledge view" value={view} onChange={e => { setView(e.target.value); setSelected(null); }}><option value="truth">Full network</option>{workerIds.map(a => <option key={a} value={a}>{agentName(a)} knows</option>)}</select></label></div><div className="graph-context"><span>{view === 'truth' ? 'Full network, including computers agents have not discovered' : 'Only what this agent has discovered'}</span><span>{graphMode === 'network' ? 'Connections do not guarantee access' : 'Lines show communication links'}</span></div>{frame ? <Network frame={frame} run={active} view={view} mode={graphMode} onSelect={select}/> : <div className="graph loading">Loading saved state…</div>}{showAdvanced&&graphMode==='network'&&view!=='truth'&&frame?.engine_profile==='enterprise_cc4_research'&&<p className="graph-evidence-note">Arrows show recorded connection tests. Dashed lines use old or reported information. Red means a test timed out. An earlier response does not guarantee access now.</p>}<div className="graph-legend"><span><i className="legend-dot muted"/>No access</span><span><i className="legend-dot access"/>Basic access</span><span><i className="legend-dot privileged"/>Administrator access</span><span>◇ Router</span><span className="graph-tip">Click a node to inspect · scroll to zoom</span></div><div className="replay-controls"><button className="icon-button" aria-label="Play saved replay" onClick={() => { if (!replayPlaying) setReplayTick(0); setReplayPlaying(v => !v); }}>{replayPlaying ? <Pause size={15}/> : <Play size={15}/>}</button><span>REPLAY</span><input type="range" aria-label="Replay tick" min={0} max={active.tick} value={replayTick ?? active.tick} onChange={e => { setReplayPlaying(false); setReplayTick(Number(e.target.value)); }}/><span className="mono">{replayTick ?? active.tick}</span><button className={'text-button ' + (replayTick === null ? 'teal' : '')} onClick={() => { setReplayTick(null); setReplayPlaying(false); }}>Latest</button></div></section>
-          </div>
-          {selected && <section className="selection-summary" aria-label="Selected item"><div><h2>{selectedHost ? (projectNetwork(frame!,view).hosts.find(h=>h.id===selectedHost.id)?.label.replaceAll('\n',' ') ?? 'Computer') : selected==='Coordinator'?'Coordinator':selected.replace('Red_','Agent ')}</h2>
-            {selectedHost && <p>{view==='truth'?(selectedHost.target?'This is a mission target.':selectedHost.router?'This connects parts of the network.':'A computer in the simulated network.'):'This computer appears in the agent’s known network.'} Select Advanced details for the recorded evidence.</p>}
-            {selectedAgent && <p>Knows {selectedAgent.native.known.ip_address.length} computer addresses and has {selectedAgent.native.sessions.filter(s=>s.active).length} active access sessions.</p>}
-            {selected==='Coordinator' && <p>{view==='truth'?'Assigns work using delivered reports. It has no computer access of its own.':'Coordinator records are not available in this agent’s view.'}</p>}
-          </div><button className="icon-button" aria-label="Clear selection" onClick={()=>setSelected(null)}><X size={16}/></button></section>}
+        {active && <InvestigationNavigationProvider value={recordNavigation}><div className="laboratory-workbench">
+          <div className="run-toolbar"><div className="run-tags"><Status value={active.termination_reason==='token_budget'?'token_budget':active.status==='completed' && active.error ? 'errored' : active.status}/><span><Users size={14}/>{active.workers} {active.workers===1?'agent':'agents'}</span><span>{active.architecture==='hierarchy'?hierarchyLabel(active.hierarchy_mode):active.architecture==='swarm'?'Peer coordination':'Independent'}</span><span>{frame ? (frame.cognition.is_llm?(frame.cognition.provider==='openai'?'OpenAI model':'Local AI model'):'Programmed rules') : 'Saved cognition loading'}</span>{active.resumed_from_tick!=null&&<span className="chip">Continued from step {active.resumed_from_tick}</span>}{active.token_allowance!=null&&<span className="chip">Token allowance {active.token_allowance.toLocaleString()}</span>}{active.parent_run_id&&<span className="chip">Resumed from step {active.parent_tick}</span>}{active.batch_id&&<span className="chip">Managed in Experiment planner</span>}{active.manual_intervention&&<span className="manual-chip">Manually changed</span>}</div><div className="run-buttons">{active.checkpoint_tick != null && <button className="secondary" disabled={busy || active.status === 'running' || active.status === 'paused' || active.status === 'ready' || (active.status === 'completed' && !active.error)} onClick={()=>resumeCheckpoint()}>Resume this run from step {active.checkpoint_tick}</button>}<RunControls busy={busy} live={!!live} status={active.status} onStep={()=>control('step')} onToggle={()=>control(active.status==='running'?'pause':'start')} onStop={()=>control('stop')}/></div></div>
+          <ContextBar view={view} workers={workerIds} loadedTick={frame?.tick??null} latestTick={active.tick} requestedTick={replayTick} pending={framePending} error={frameError} selectedLabel={selectedHost ? (projectNetwork(frame!,view).hosts.find(h=>h.id===selectedHost.id)?.label.replaceAll('\n',' ')??null) : selectedAgent ? `${agentName(selected!)} · ${selected}` : selected==='Coordinator'&&view==='truth' ? 'Coordinator' : null} hasSelection={selected!==null} notice={scopeNotice} onScopeChange={changeScope} onClear={()=>setSelected(null)} onDismissNotice={()=>setScopeNotice(null)}/>
+          {frame && <><RunOverview frame={frame} view={view} runStatus={active.status} selected={selected} onSelect={selectStoryAgent}/><details className="objective-details"><summary>Recorded agent objectives</summary><ObjectiveProgress frame={frame} view={view}/></details></>}
+          <WorkbenchLayout graph={<section className="network-panel"><div className="network-header"><div className="segmented"><button aria-pressed={graphMode==='network'} className={graphMode === 'network' ? 'active' : ''} onClick={() => setGraphMode('network')}><NetworkIcon size={15}/> Network</button><button aria-pressed={graphMode==='team'} className={graphMode === 'team' ? 'active' : ''} onClick={() => setGraphMode('team')}><Users size={15}/> Organization</button></div></div><div className="graph-context"><span>{view === 'truth' ? 'Full network, including computers agents have not discovered' : 'Only what this agent has discovered'}</span><span>{graphMode === 'network' ? 'Connections do not guarantee access' : 'Lines show communication links'}</span></div>{canvasFrame && <div hidden={!frame} aria-hidden={!frame}><Network frame={canvasFrame} run={active} view={view} mode={graphMode} selected={selected} onSelect={select}/></div>}{!frame && <div className="graph loading" role="status">{frameError ? 'Saved state unavailable.' : 'Loading saved state…'}</div>}{showAdvanced&&graphMode==='network'&&view!=='truth'&&frame?.engine_profile==='enterprise_cc4_research'&&<p className="graph-evidence-note">Arrows show recorded connection tests. Dashed lines use old or reported information. Red means a test timed out. An earlier response does not guarantee access now.</p>}<div className="graph-legend">{graphMode==='team'?<><span>Worker · Coordinator</span><span>Active communication</span><span>Interrupted communication · red dashed</span><span>Number = visible delivered messages · — = unavailable</span></>:<><span><i className="legend-dot muted"/>No access</span><span><i className="legend-dot access"/>Basic access</span><span><i className="legend-dot privileged"/>Administrator access</span><span>◇ Router</span></>}<span className="graph-tip">Click a node to inspect · scroll to zoom</span></div><div className="replay-controls"><button className="icon-button" aria-label={replayPlaying ? "Pause saved replay" : "Play saved replay"} onClick={() => { if (!replayPlaying) seekReplayTick(0); setReplayPlaying(v => !v); }}>{replayPlaying ? <Pause size={15}/> : <Play size={15}/>}</button><span>REPLAY</span><input type="range" aria-label="Replay tick" min={0} max={active.tick} value={replayTick ?? active.tick} onChange={e => { setReplayPlaying(false); seekReplayTick(Number(e.target.value)); }}/><span className="mono">{replayTick ?? active.tick}</span><button className={'text-button ' + (replayTick === null ? 'teal' : '')} onClick={() => { seekReplayTick(null); setReplayPlaying(false); }}>Latest</button></div></section>
+          } inspector={<aside className="inspector" aria-label="Case file Inspector"><div className="panel-heading"><Layers3 size={16}/><h2>Inspector</h2></div><div className="inspector-body">{!selected && <div className="inspector-start"><h3>Investigate this step</h3><p>{frame ? 'Open the recorded decisions, messages, evidence or timeline below. Select an agent or host for its details.' : 'Waiting for the requested saved frame.'}</p></div>}{selectedHost && <><p className="field-hint">Host-to-record navigation is unavailable: no actor or evidence link is inferred from a host.</p><div className="eyebrow">{view === 'truth' ? selectedHost.subnet : 'OBSERVED HOST'}</div><h2>{view === 'truth' || actorView?.native.known.hostname.includes(selectedHost.id) ? selectedHost.id : 'Known address'}</h2>{view === 'truth' ? <><dl><dt>Role</dt><dd>{selectedHost.router ? 'Router' : selectedHost.target ? 'Mission target' : 'Network host'}</dd><dt>Red sessions</dt><dd>{selectedHost.sessions.filter(s => s.agent.startsWith('Red_')).length}</dd></dl><details><summary>Services and sessions</summary><h3>Services on this computer</h3><pre>{JSON.stringify(selectedHost.services, null, 2)}</pre><h3>Owned sessions</h3>{selectedHost.sessions.filter(s => s.agent.startsWith('Red_')).map(s => <div key={s.agent + s.id} className="session-row"><span>{agentName(s.agent)} · {s.agent}</span><strong>{s.username}</strong>{s.privileged && <Check size={13}/>}</div>)}</details><details><summary>Full observed system / interfaces</summary><pre>{JSON.stringify({ system: selectedHost.system, interfaces: selectedHost.interfaces }, null, 2)}</pre></details></> : <>{actorView && <KnowledgeInspector actor={actorView} host={selectedHost}/>}</>}</>}{selectedAgent && <><div className="eyebrow">PRIVATE WORKER STATE</div><h2>{agentName(selected!)} · {selected}</h2>{frame&&selected&&<InspectorRecordLinks frame={frame} view={view} actor={selected} onNavigate={recordNavigation.navigate}/>}<dl><dt>Known addresses</dt><dd>{selectedAgent.native.known.ip_address.length}</dd><dt>Own sessions</dt><dd>{selectedAgent.native.sessions.length}</dd><dt>Delivered inbox</dt><dd>{selectedAgent.inbox.length}</dd></dl><details><summary>What this agent knows</summary><pre>{JSON.stringify(selectedAgent.native, null, 2)}</pre></details><details><summary>Delivered inbox only</summary><pre>{JSON.stringify(selectedAgent.inbox,null,2)}</pre></details></>}{selected && view !== 'truth' && (selected === 'Coordinator' || workerIds.includes(selected) && selected !== view) && <p>Choose this agent’s view or Full network to inspect its records.</p>}{selected === 'Coordinator' && view === 'truth' && <><div className="eyebrow">COGNITIVE COORDINATOR</div><h2>Delivered reports only</h2><p>The coordinator assigns work but does not control computers.</p><pre>{JSON.stringify(frame?.coordinator, null, 2)}</pre></>}</div></aside>} investigation={<InvestigationPanel frame={frame} view={view} runId={active.id} pending={framePending}/>}/>
+          <section className="casefile-usage" aria-label="Usage accounting"><LLMUsage frame={frame} view={view}/></section>
           <section className="advanced-run"><button className="advanced-toggle" aria-expanded={showAdvanced} aria-controls="advanced-run-details" onClick={()=>setShowAdvanced(v=>!v)}><Settings2 size={16}/>{showAdvanced?'Hide advanced details':'Advanced details'}<ChevronRight className={showAdvanced?'expanded':''} size={16}/></button>
           {showAdvanced && <div id="advanced-run-details" className="advanced-run-body">
-          <div className="metric-strip"><div><span>TICK</span><strong>{frame?.tick ?? '—'}<small> / {active.tick}</small></strong></div><div><span>{view==='truth'?'PRIVILEGED TARGETS':'OWN PRIVILEGED TARGETS'}</span><strong>{summary?.targets ?? 0}<small> / {summary?.targetCount ?? 0}</small></strong></div><div><span>{view==='truth'?'CONTROLLED HOSTS':'OWN CONTROLLED HOSTS'}</span><strong>{summary?.hosts ?? 0}</strong></div><div><span>{view==='truth'?'MODEL TOKENS':'OWN MODEL TOKENS'}</span><strong>{summary?.tokens?.toLocaleString() ?? '—'}</strong></div><div title="Measured tick processing time, including model requests; excludes pauses and checkpoint writes"><span>TICK TIME</span><strong>{seconds(frame?.timing?.last_tick_seconds)}</strong></div><div><span>EXECUTION TIME</span><strong>{seconds(replayTick===null ? active.metrics?.execution_seconds : frame?.timing?.execution_seconds)}</strong></div><div title="USD estimate from actual API usage and recorded prices; provider billing is authoritative"><span>{view==='truth'?'API COST (USD EST.)':'OWN API COST (USD EST.)'}</span><strong>{pricedDollars(view==='truth' ? (replayTick===null ? active.metrics?.cost_usd : frame?.cognition.cost_usd) : (replayTick===null ? active.metrics?.per_actor_usage?.[view]?.cost_usd : frame?.cognition.per_actor_usage?.[view]?.cost_usd),view==='truth' ? (replayTick===null ? active.metrics?.cost_usd_known : frame?.cognition.cost_usd_known) : (replayTick===null ? active.metrics?.per_actor_usage?.[view]?.cost_usd_known : frame?.cognition.per_actor_usage?.[view]?.cost_usd_known))}</strong></div><div><span>{view==='truth'?'DELIVERED MESSAGES':'OWN DELIVERED MESSAGES'}</span><strong>{summary?.messages ?? 0}</strong></div><div><span>{view==='truth'?'WORLD FINGERPRINT':'PRIVATE EVIDENCE VIEW'}</span><strong className="mono small">{view==='truth' ? active.world_id?.slice(0, 12) || '—' : view}</strong></div></div>
-          {selected && <details className="diagnostic-group"><summary>Selected item records</summary><aside className="inspector"><div className="panel-heading"><Layers3 size={16}/><h2>Inspector</h2></div><div className="inspector-body">{!selected && <div className="inspector-empty"><NetworkIcon size={29}/><h3>Follow the evidence.</h3><p>Select a host or an agent to inspect its state at step {frame?.tick ?? 0}.</p></div>}{selectedHost && <><div className="eyebrow">{view === 'truth' ? selectedHost.subnet : 'OBSERVED HOST'}</div><h2>{view === 'truth' || actorView?.native.known.hostname.includes(selectedHost.id) ? selectedHost.id : 'Known address'}</h2>{view === 'truth' ? <><dl><dt>Role</dt><dd>{selectedHost.router ? 'Router' : selectedHost.target ? 'Mission target' : 'Network host'}</dd><dt>Red sessions</dt><dd>{selectedHost.sessions.filter(s => s.agent.startsWith('Red_')).length}</dd></dl><details><summary>Services and sessions</summary><h3>Services on this computer</h3><pre>{JSON.stringify(selectedHost.services, null, 2)}</pre><h3>Owned sessions</h3>{selectedHost.sessions.filter(s => s.agent.startsWith('Red_')).map(s => <div key={s.agent + s.id} className="session-row"><span>{s.agent}</span><strong>{s.username}</strong>{s.privileged && <Check size={13}/>}</div>)}</details><details><summary>Full observed system / interfaces</summary><pre>{JSON.stringify({ system: selectedHost.system, interfaces: selectedHost.interfaces }, null, 2)}</pre></details></> : <>{actorView && <KnowledgeInspector actor={actorView} host={selectedHost}/>}</>}</>}{selectedAgent && <><div className="eyebrow">PRIVATE WORKER STATE</div><h2>{selected?.replace('Red_', 'Worker ')}</h2><dl><dt>Known addresses</dt><dd>{selectedAgent.native.known.ip_address.length}</dd><dt>Own sessions</dt><dd>{selectedAgent.native.sessions.length}</dd><dt>Delivered inbox</dt><dd>{selectedAgent.inbox.length}</dd></dl><details><summary>What this agent knows</summary><pre>{JSON.stringify(selectedAgent.native, null, 2)}</pre></details><details><summary>Delivered inbox only</summary><pre>{JSON.stringify(selectedAgent.inbox,null,2)}</pre></details></>}{selected && view !== 'truth' && (selected === 'Coordinator' || workerIds.includes(selected) && selected !== view) && <p>Choose this agent’s view or Full network to inspect its records.</p>}{selected === 'Coordinator' && view === 'truth' && <><div className="eyebrow">COGNITIVE COORDINATOR</div><h2>Delivered reports only</h2><p>The coordinator assigns work but does not control computers.</p><pre>{JSON.stringify(frame?.coordinator, null, 2)}</pre></>}</div></aside></details>}
-          <details className="diagnostic-group"><summary>Investigation records</summary><ResearchEvidence frame={frame} view={view}/></details><details className="diagnostic-group"><summary>Decision diagnostics</summary><DecisionEvidence frame={frame} view={view}/></details><details className="diagnostic-group"><summary>Mission rules and counters</summary><MissionEvidence frame={frame} view={view}/></details><details className="diagnostic-group"><summary>Defender activity</summary><EnvironmentEvidence frame={frame} view={view}/></details>{frame && <details className="diagnostic-group"><summary>Network access rules</summary><RouteEvidence frame={frame} view={view}/></details>}<details className="diagnostic-group"><summary>Evidence history</summary><BeliefEvidence frame={frame} view={view}/></details><details className="diagnostic-group"><summary>Actions and messages</summary><div className="evidence-layout"><ActionEvidence frame={frame} view={view}/><section className="messages-panel"><div className="panel-heading"><Radio size={16}/><h2>Message transport</h2><span>Explicit simulation overlay</span></div><div className="message-list">{(view==='truth'?frame?.messages:actorView?.inbox)?.slice(-12).reverse().map(m => <details key={m.id} className="message-row"><summary><span>{m.sender.replace('Red_', 'W')} <ArrowRight size={12}/> {m.recipient.replace('Red_', 'W')}</span><span className={'message-state ' + m.status}>{m.status.replace('dropped_', '')}</span></summary><small>{m.kind} · t{m.created_tick} → t{m.due_tick} · {m.bytes} bytes</small><pre>{JSON.stringify({payload:m.payload,evidence_ids:m.evidence_ids,status:m.status,created_tick:m.created_tick,due_tick:m.due_tick,resolved_tick:m.resolved_tick}, null, 2)}</pre></details>)}{!frame?.messages.length && <p className="empty-cell">No messages have been sent.</p>}</div></section></div></details>
+          <div className="metric-strip"><div><span>{view==='truth'?'CONTROLLED HOSTS':'OWN CONTROLLED HOSTS'}</span><strong>{summary?.hosts ?? '—'}</strong></div><div><span>{view==='truth'?'DELIVERED MESSAGES':'OWN DELIVERED MESSAGES'}</span><strong>{summary?.messages ?? '—'}</strong></div><div><span>{view==='truth'?'WORLD FINGERPRINT':'PRIVATE EVIDENCE VIEW'}</span><strong className="mono small">{view==='truth' ? active.world_id?.slice(0, 12) || '—' : view}</strong></div></div>
+
           {live && active.purpose === 'exploration' && frame?.engine_profile !== 'enterprise_cc4_research' && <section className="manual-panel"><div><h3>Manual action</h3><p>Available in exploration mode. Manually chosen actions are recorded, and the run is left out of evaluation comparisons.</p></div><select aria-label="Manual actor" value={manualActor} onChange={e => { setManualActor(e.target.value); setManualSession(0); setManualTarget(''); }}>{workerIds.map(a => <option key={a}>{a}</option>)}</select><select aria-label="Manual action" value={manualAction} onChange={e => { setManualAction(e.target.value); setManualTarget(''); }}>{[...actions,...(manualView?.native.pivot_enabled ? ['EstablishPivot'] : [])].map(a => <option key={a}>{a}</option>)}</select><select aria-label="Owned source session" value={sourceSession} onChange={e=>setManualSession(Number(e.target.value))}>{manualControllers.map(s=><option key={String(s.id)} value={Number(s.id)}>Source {String(s.id)} · {String(s.hostname)}</option>)}</select><select aria-label="Observed target" value={manualTarget} onChange={e => setManualTarget(e.target.value)}><option value="">Choose observed target</option>{possibleTargets?.map(t => <option key={t}>{t}</option>)}</select><button className="secondary" disabled={busy || active.status === 'running' || (manualAction !== 'Sleep' && !manualTarget)} onClick={() => control('step', { overrides: { [manualActor]: { action: manualAction, session: sourceSession, target: manualTarget || null, rationale: 'Researcher manual intervention' } satisfies Proposal } })}>Apply & step</button></section>}
           {live && active.purpose==='exploration' && frame?.engine_profile==='enterprise_cc4_research' && <section className="manual-panel"><div><h3>Simulated manual action</h3><p>These actions meet the basic requirements, but may still fail. Every action you choose by hand is recorded.</p></div><select aria-label="Research manual worker" value={manualActor} onChange={e=>{setManualActor(e.target.value);setResearchManual(null);}}>{workerIds.map(a=><option key={a}>{a}</option>)}</select><select aria-label="Simulated action candidate" value={researchManual?JSON.stringify(researchManual):''} onChange={e=>setResearchManual(e.target.value?JSON.parse(e.target.value):null)}><option value="">Choose own eligible action</option>{manualView?.eligible_candidates?.map((p,i)=><option key={i} value={JSON.stringify(p)}>{p.action} {p.method??p.probe??''} {p.target} - {p.source_host} {p.token_ref??''}</option>)}</select><button className="secondary" disabled={busy||active.status==='running'||!researchManual||!!manualView?.native.pending_action} onClick={()=>control('step',{overrides:{[manualActor]:researchManual}})}>Apply &amp; step</button></section>}
           {view==='truth'&&<details className="plain-notice"><summary>API cost by agent (USD estimate)</summary><p>Includes retries and coordinator requests. Unpriced or older usage shows --.</p><table><thead><tr><th>Agent</th><th>API cost</th></tr></thead><tbody>{[...workerIds,...(active.architecture==='hierarchy'?['Coordinator']:[])].map(actor=><tr key={actor}><td>{agentName(actor)}</td><td>{actorDollars(replayTick===null?active.metrics:frame?.cognition,actor)}</td></tr>)}</tbody></table></details>}
@@ -243,7 +278,7 @@ export default function App() {
           {resumeBudget?.runId===active.id&&<section className="plain-notice" aria-label="Extend token allowance"><h3>Continue this run with more token allowance</h3><p>Current allowance: {resumeBudget.current.toLocaleString()} tokens. This changes the run budget and is recorded in its history. API calls may cost money when you press Run.</p><label className="field">New total token allowance<input type="number" min={resumeBudget.current+1} max={10000000} step={100000} value={resumeBudget.total} onChange={e=>setResumeBudget({...resumeBudget,total:Number(e.target.value)})}/></label><button className="primary" disabled={busy||!Number.isSafeInteger(resumeBudget.total)||resumeBudget.total<=resumeBudget.current||resumeBudget.total>10000000} onClick={()=>resumeCheckpoint(resumeBudget.total)}>Apply allowance &amp; resume same run</button><button className="secondary" onClick={()=>setResumeBudget(null)}>Cancel</button><p>Resume prepares the checkpoint paused. Press Run afterwards to continue.</p></section>}
           {active.termination_reason && <p className="termination-note">Run ended: <strong>{displayName(active.termination_reason)}</strong>{active.error ? ' · ' + active.error : ''}. Saved frames remain available.</p>}
           </div>}</section>
-        </>}
+        </div></InvestigationNavigationProvider>}
       </>}
       {page === 'experiments' && config && <ExperimentPlanner initialConfig={config} profiles={capabilities?.profiles??[]} episodeSchema={capabilities?.episode_schema}/>}
 
