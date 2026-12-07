@@ -39,3 +39,20 @@ def action(frame, actor="Red_0"):
 def evidence(frame, actor="Red_0"):
     return [e for fields in frame["observations"][actor]["data"].values() if isinstance(fields, dict)
             for e in fields.get("Research evidence", [])]
+
+
+async def checkpoint_copy_for_test(manager, run_id, tick=None):
+    """Test-only snapshot fork for deterministic comparisons; absent from the API."""
+    from backend.app.runs import Run
+    from packages.contracts.models import EpisodeConfig
+    parent=manager.store.get(run_id)
+    tick=parent['checkpoint_tick'] if tick is None else tick
+    cfg=EpisodeConfig.model_validate_json((manager.store.path(run_id)/'config.json').read_text(encoding='utf-8'))
+    run=Run(cfg,manager.store)
+    try:
+        await run.restore_checkpoint(parent,tick)
+    except BaseException:
+        await run.engine.close()
+        raise
+    manager.live[run.id]=run
+    return run.meta

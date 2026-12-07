@@ -126,7 +126,7 @@ def test_total_message_loss_keeps_leader_blind_but_swarm_can_act_locally(tmp_pat
 
 
 @pytest.mark.engine
-def test_unassigned_decision_is_rejected_and_private_inputs_exclude_undelivered_intel(tmp_path):
+def test_unassigned_decision_is_rejected_and_private_inputs_exclude_undelivered_intel(tmp_path, monkeypatch):
     async def check():
         manager = RunManager(Store(tmp_path))
         config = EpisodeConfig()
@@ -140,11 +140,11 @@ def test_unassigned_decision_is_rejected_and_private_inputs_exclude_undelivered_
             secret = next(ip for ip in run.memory["Red_0"].view["known"]["ip_address"] if ip not in run.memory["Red_1"].view["known"]["ip_address"])
             inputs = {}
 
-            async def bad_worker(actor, view, preferred):
+            async def bad_worker(self, actor, view, preferred):
                 inputs[actor] = copy.deepcopy(view)
                 return {"action": "DiscoverNetworkServices", "session": 0, "target": secret}
 
-            run.cognition.worker = bad_worker
+            monkeypatch.setattr(type(run.cognition), 'worker', bad_worker)
             await run.advance()
             assert secret not in json.dumps(inputs["Red_1"])
             assert "truth" not in inputs["Red_0"] and "truth" not in inputs["Red_1"]

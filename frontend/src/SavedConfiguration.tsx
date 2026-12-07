@@ -1,3 +1,4 @@
+import {hierarchyLabel} from './HierarchySettings';
 import {displayName} from './language';
 import { useEffect, useRef, useState } from 'react';
 import { Braces, X } from 'lucide-react';
@@ -49,6 +50,7 @@ function ConfigurationSummary({ config }: { config: EpisodeConfig }) {
       ]}/>
       <SettingsGroup title="Team and decisions" rows={[
         ['Organization', architectureNames[team.architecture]],
+        team.architecture==='hierarchy' ? ['Delegation', hierarchyLabel(team.hierarchy_mode)] : null,
         ['Workers', team.workers],
         !isScripted ? ['Reasoning', cognition.reasoning_effort ?? 'none'] : null,
         cognition.provider === 'openai' ? ['Parallel worker calls', cognition.worker_parallelism ?? 4] : null,

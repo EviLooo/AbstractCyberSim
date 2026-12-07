@@ -86,6 +86,8 @@ class TeamConfig(StrictModel):
     architecture: Literal["hierarchy", "swarm", "independent"] = "hierarchy"
     workers: int = Field(default=4, ge=1, le=8)
     claim_ttl: int = Field(default=5, ge=1, le=50)
+    hierarchy_mode: Literal["action_v1", "objectives_v2", "pr4_v2"] = "action_v1"
+    coordinator_review_ticks: int = Field(default=5, ge=1, le=50)
 
 
 class CommunicationLink(StrictModel):

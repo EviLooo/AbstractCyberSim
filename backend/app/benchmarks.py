@@ -9,12 +9,23 @@ BENCHMARKS = {
     'success': ('Mission success rate', 'fraction', 'higher', 'The share of finished runs that achieved the mission. For example, 8 successes out of 10 runs is 80%. Runs where the agents tried but failed still count.'),
     'success_tick': ('Steps to success', 'steps', 'lower', 'Average simulation steps needed to first achieve the mission, counting successful runs only. Failed missions are listed separately; they are not treated as fast completions. A step is simulation time, not seconds.'),
     'charged_tokens': ('AI tokens per run', 'tokens', 'lower', 'Average recorded AI token usage per finished run, including failed missions. Tokens are chunks of text sent to and returned by the model. Runs with unknown usage are left out of this average. Programmed rules use no AI tokens.'),
+    'execution_seconds': ('Execution time per run', 'seconds', 'lower', 'Average measured active tick execution time in seconds. Includes model waits and failed steps; excludes pauses, setup, checkpoint writes and pacing between ticks. Older runs have no measurement.'),
     'behavioral_variance': ('Behavior differences', 'variance', 'neutral', 'How much the teams’ recorded actions differ between repeated runs. Zero means the recorded choices match at every step; a higher number means more differences. If a run ends early, its remaining steps count as finished. At least two runs are needed. Different environments also affect this score, so it does not measure AI inconsistency alone. More variation is not automatically better or worse.'),
 }
 
 # These descriptions refer to the actual counters in evaluation.py,
 # research_metrics.py, diagnostics.py, and providers.py. Raw keys stay stable.
 METRIC_HELP = {
+    'delegated_objectives_completion_claimed': 'Distinct delegated objective revisions reported completed by a worker, awaiting coordinator review; not verified native success.',
+    'delegated_objectives_cancelled': 'Distinct delegated objective revisions whose cancellation was delivered to the worker.',
+    'coordinator_protocol_errors': 'Objective coordinator decisions still invalid after the bounded correction; existing goals retained and no new assignments fabricated.',
+    'worker_objective_protocol_errors': 'Distinct objectives blocked because worker output stayed invalid after the bounded correction; not successful completion.',
+    'coordinator_reviews': 'Planning reviews in objective hierarchy, including scripted reviews; distinct from billed API calls.',
+    'delegated_objectives_issued': 'New bounded worker objectives issued by the coordinator, including replacements and tasks still in transit.',
+    'delegated_objectives_completed': 'Distinct delegated objectives whose completion was observed by the owning worker; not mission completion.',
+    'delegated_objectives_blocked': 'Distinct delegated objectives the owning worker reported blocked.',
+    'delegated_objectives_expired': 'Distinct delegated objectives that expired locally before completion.',
+    'delegated_objectives_exhausted': 'Distinct delegated objectives that used their local non-wait action allowance.',
     'organization_rejections': 'Worker proposals blocked by the organization gate before native execution.',
     'private_evidence_rejections': 'Worker proposals blocked because required evidence was unavailable locally.',
     'gate_rejections': 'Organization and private-evidence gate rejections combined.',
@@ -132,11 +143,17 @@ def sequence_variance(sequences):
 
 def summarize_batch(state):
     groups = {}
+    costs = {}
     for job in state['jobs']:
         key = (job.get('test_id', 'legacy'), job.get('organization_id', job['config']['team']['architecture']))
         group = groups.setdefault(key, {'test_id': key[0], 'test_name': job.get('test_name', state['name']),
             'organization_id': key[1], 'organization_name': job.get('organization_name', key[1]),
+            'hierarchy_mode': job['config']['team'].get('hierarchy_mode','action_v1') if job['config']['team']['architecture']=='hierarchy' else None,
             'planned': 0, 'completed': 0, 'failed': 0, 'excluded': 0, 'rows': []})
+        bucket = costs.setdefault(key, [])
+        for attempt in job['attempts']:
+            receipt = attempt.get('metrics', {})
+            bucket.append((receipt.get('cost_usd'), receipt.get('cost_usd_known', receipt.get('cost_usd'))))
         group['planned'] += 1
         if job['status'] == 'excluded':
             group['excluded'] += 1
@@ -168,9 +185,17 @@ def summarize_batch(state):
                 recorded = [r[key] for r in rows if isinstance(r.get(key), (int, float))
                             and not (key == 'charged_tokens' and r.get('unknown_usage_calls', 0))]
                 values[key], samples[key] = mean(recorded) if recorded else None, len(recorded)
+        receipts = costs[(group['test_id'], group['organization_id'])]
+        group['cost_usd_total'] = sum(v[0] for v in receipts) if receipts and all(v[0] is not None for v in receipts) else None
+        known = [v[1] for v in receipts if v[1] is not None]
+        group['cost_usd_known_total'] = sum(known) if known else None
+        group['cost_attempts_recorded'] = sum(v[0] is not None for v in receipts)
+        group['cost_attempts_total'] = len(receipts)
         group.update(values=values, samples=samples, censored=sum(not r.get('success') for r in rows))
         output.append(group)
-    return {'formula_version': 'planner_benchmarks_v1', 'groups': output,
+    totals = [g['cost_usd_total'] for g in output]
+    known_totals = [g['cost_usd_known_total'] for g in output if g['cost_usd_known_total'] is not None]
+    return {'cost_usd_known_total':sum(known_totals) if known_totals else None, 'cost_usd_total': sum(totals) if totals and all(v is not None for v in totals) else None, 'formula_version': 'planner_benchmarks_v1', 'groups': output,
             'benchmarks': [{'id': k, 'label': v[0], 'unit': v[1], 'direction': v[2], 'description': v[3]}
                            for k, v in definitions.items()],
             'note': 'These results summarize the runs you finished. Simulator errors and environments that failed the setup check are counted separately. Missions where the agents tried but failed stay in the comparison. To study organization structure alone, keep the model, team size, and other settings the same. This table does not test whether a difference could be due to chance.'}

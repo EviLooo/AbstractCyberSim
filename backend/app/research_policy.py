@@ -79,7 +79,7 @@ class ResearchPolicy:
         for message in view.get("inbox", []):
             if message.get("kind") == "claim" and tick - message["created_tick"] <= view.get("coordination", {}).get("claim_ttl", 5):
                 peer_reports[message["sender"]] = message["payload"].get("reported_sessions", [])
-            elif message.get('kind')=='assignment':
+            elif message.get('kind') in ('assignment', 'objective'):
                 for report in message['payload'].get('coordination_reports',[]):
                     if report['sender']!=view.get('actor') and tick-report['created_tick']<=view.get('coordination',{}).get('claim_ttl',5):
                         peer_reports[report['sender']] = report['reported_sessions']

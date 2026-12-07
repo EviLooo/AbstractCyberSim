@@ -262,6 +262,8 @@ export type NativeMissionPhasePolicy = "fixed_research_policy_v1";
 export type Architecture = "hierarchy" | "swarm" | "independent";
 export type Workers = number;
 export type ClaimTtl = number;
+export type HierarchyMode = "action_v1" | "objectives_v2" | "pr4_v2";
+export type CoordinatorReviewTicks = number;
 export type ExtraDelay = number;
 export type LossProbability = number;
 export type BytesPerTick = number;
@@ -732,6 +734,8 @@ export interface TeamConfig {
   architecture?: Architecture;
   workers?: Workers;
   claim_ttl?: ClaimTtl;
+  hierarchy_mode?: HierarchyMode;
+  coordinator_review_ticks?: CoordinatorReviewTicks;
 }
 export interface CommunicationConfig {
   extra_delay?: ExtraDelay;

@@ -44,6 +44,7 @@ def reduce_decisions(frames):
                 and a.get("outcome") != "IN_PROGRESS"]
     assignment_keys, assignments = {}, 0
     claim_keys, claims = {}, 0
+    objective_keys = set()
     sources, switches = {}, 0
     for frame in frames:
         for message in frame.get("messages", []):
@@ -55,6 +56,11 @@ def reduce_decisions(frames):
             elif message["kind"] == "claim":
                 claim_keys[message["id"]] = True
                 claims += 1
+            elif message["kind"] == "objective":
+                payload=message["payload"]
+                if "cancellation" not in payload:
+                    objective=payload.get("objective",{})
+                    objective_keys.add(payload.get("id") or f"{objective.get('objective_id')}@{objective.get('revision')}")
         for action in frame.get("actions", []):
             if action["proposal"]["action"] == "Sleep" or not action.get("submitted", True):
                 continue
@@ -67,5 +73,5 @@ def reduce_decisions(frames):
             "holding_decisions": sum(d.get("status") == "holding_own_goals" for d in decisions),
             "completed_failed_actions": sum(a.get("outcome") == "FALSE" for a in finished),
             "completed_service_scans": sum(a["proposal"]["action"] == "DiscoverNetworkServices" and a.get("outcome") == "TRUE" for a in finished),
-            "source_switches": switches, "delivered_assignments": assignments, "delivered_claims": claims,
+            "source_switches": switches, "delivered_assignments": assignments, "delivered_objectives": len(objective_keys), "delivered_claims": claims,
             "note": "Counts describe saved behavior; they do not prove reasoning, difficulty or LLM superiority."}

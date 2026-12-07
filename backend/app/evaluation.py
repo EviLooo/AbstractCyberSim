@@ -51,6 +51,17 @@ def metrics(frames, cognition, horizon=None, termination_reason=None):
     success_tick = next((f["tick"] for f in frames if f["score"]["mission_success"]), None)
     result = {"formula_version": "1.0", "success": frames[-1]["score"]["mission_success"], "success_tick": success_tick, "time_to_success_censored": success_tick is None, "attempted_actions": len(actions), "invalid_actions": invalid, "invalid_rate": invalid / len(actions) if actions else None, "duplicate_actions": duplicate, "message_delivered": sum(m["status"] == "delivered" for m in messages), "message_dropped": sum(m["status"].startswith("dropped") or m["status"] == "expired" for m in messages), "message_pending": sum(m["status"] == "pending" for m in messages), **cognition}
     result.update(rejection_counts(frames))
+    if any("objective_workers" in f for f in frames):
+        events = [e for f in frames for e in f.get("objective_events", [])]
+        result["delegated_objectives_issued"] = sum(e["type"] == "objective_issued" for e in events)
+        result["coordinator_reviews"] = sum(e["type"] == "coordinator_review" for e in events)
+        result["coordinator_protocol_errors"] = sum(e["type"] == "coordinator_protocol_error" for e in events)
+        result["worker_objective_protocol_errors"] = len({state["objective_id"] for f in frames
+            for state in f.get("objective_workers", {}).values() if state.get("validation_error")})
+        for status in ("completed", "completion_claimed", "cancelled", "blocked", "expired", "exhausted"):
+            result["delegated_objectives_" + status] = len({
+                state["objective_id"] for f in frames for state in f.get("objective_workers", {}).values()
+                if state.get("objective_id") and state.get("status") == status})
     mission = frames[-1]["score"].get("mission")
     if mission:
         result.update(mission_formula_version="1.0", mission_hold_ticks=mission["hold_ticks"],

@@ -13,7 +13,7 @@ export default function TestEditor({test,stage,onChange,profiles,episodeSchema}:
   function updateEnvironment(environment:EpisodeConfig) {
     const changed=environment.scenario.profile!==test.environment.scenario.profile;
     onChange({...test,environment,organizations:changed?test.organizations.map(o=>({...o,
-      team:{...environment.team,architecture:o.team.architecture},communication:structuredClone(environment.communication),
+      team:{...environment.team,architecture:o.team.architecture,hierarchy_mode:o.team.hierarchy_mode,coordinator_review_ticks:o.team.coordinator_review_ticks},communication:structuredClone(environment.communication),
       cognition:structuredClone(environment.cognition),schedule_mode:environment.schedule.mode})):test.organizations});
   }
   function updateOrganization(id:string,config:EpisodeConfig) {

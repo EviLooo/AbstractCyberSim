@@ -76,6 +76,8 @@ class BatchExecution(BaseModel):
 
     allow_live: bool = False
 
+    test_id: str | None = Field(default=None,min_length=1,max_length=80)
+
 
 
 
@@ -87,8 +89,44 @@ def create_app(data_root: Path = DATA_ROOT):
     manager = RunManager(store)
 
     batch_tasks = {}
+    batch_runners = {}
 
 
+
+    def sync_test_attempt(meta):
+        batch_id = meta.get('batch_id')
+        if not batch_id:
+            return
+        batch = batch_runners.get(batch_id) or Batch(store, batch_id)
+        if not batch.path.exists():
+            return
+        state = batch.active_state if getattr(batch, 'active_state', None) is not None else batch.read()
+        changed = False
+        for job in state['jobs']:
+            for attempt in job['attempts']:
+                if attempt['run_id'] != meta['id']:
+                    continue
+                # Only the latest attempt can be continued; never revive a superseded one.
+                if job['status']=='excluded' or attempt is not job['attempts'][-1]:
+                    continue
+                attempt.update(status=meta['status'], metrics=meta.get('metrics', {}), reason=meta.get('termination_reason'))
+                if meta['status'] in ('completed','errored','stopped','interrupted'):
+                    attempt['ended_at'] = meta.get('updated_at')
+                else:
+                    attempt.pop('ended_at', None)
+                if meta.get('error'):
+                    attempt['error'] = meta['error']
+                else:
+                    attempt.pop('error', None)
+                job['status'] = 'running' if meta['status']=='running' else 'completed' if meta['status'] in ('completed','errored') else 'pending'
+                changed = True
+        if changed:
+            if not (batch_id in batch_tasks and not batch_tasks[batch_id].done()):
+                state['active_test_ids'] = sorted({j['test_id'] for j in state['jobs'] if j['status']=='running' and j.get('test_id')})
+                state['status'] = 'running' if any(j['status']=='running' for j in state['jobs']) else 'completed' if all(j['status'] in ('completed','excluded') for j in state['jobs']) else 'paused'
+            state['updated_at'] = meta.get('updated_at')
+            store.write_json(batch.path, state)
+    store.on_run_update = sync_test_attempt
 
     @asynccontextmanager
 
@@ -117,6 +155,18 @@ def create_app(data_root: Path = DATA_ROOT):
 
 
     app = FastAPI(title="AbstractCyberSim Workbench", version="0.1.0", lifespan=lifespan)
+
+    alias_file = store.root / 'run-aliases.json'
+    run_aliases = json.loads(alias_file.read_text(encoding='utf-8')) if alias_file.exists() else {}
+    @app.middleware('http')
+    async def canonical_run_path(request, call_next):
+        parts = request.scope['path'].split('/')
+        if len(parts) >= 4 and parts[1:3] == ['api', 'runs'] and parts[3] in run_aliases:
+            parts[3] = run_aliases[parts[3]]
+            path = '/'.join(parts)
+            request.scope['path'] = path
+            request.scope['raw_path'] = path.encode('utf-8')
+        return await call_next(request)
 
     app.state.store, app.state.manager = store, manager
 
@@ -291,9 +341,9 @@ def create_app(data_root: Path = DATA_ROOT):
 
     @app.post("/api/runs/{run_id}/resume", status_code=201)
 
-    async def resume_run(run_id: str, tick: int | None = Query(default=None, ge=0)):
+    async def resume_run(run_id: str, tick: int | None = Query(default=None, ge=0), token_budget: int | None = Query(default=None, ge=1000, le=10000000)):
 
-        return await manager.resume(run_id, tick)
+        return await manager.resume(run_id, tick, token_budget=token_budget)
 
 
 
@@ -463,15 +513,19 @@ def create_app(data_root: Path = DATA_ROOT):
 
                 for path in sorted((store.root/'batches').glob('*/queue.json'), reverse=True)
 
-                if (state := json.loads(path.read_text(encoding='utf-8'))).get('planner_spec')]
+                if (state := json.loads(path.read_text(encoding='utf-8'))).get('planner_spec') and state.get('status')!='deleted']
 
 
 
     @app.get('/api/batches/{batch_id}/results')
 
-    async def batch_results(batch_id: str):
+    async def batch_results(batch_id: str, test_id: str | None = None):
 
-        return summarize_batch(Batch(store, batch_id).read())
+        batch=Batch(store,batch_id)
+        state=batch.read()
+        if test_id is not None:
+            state['jobs']=batch.selected_jobs(state,test_id)
+        return summarize_batch(state)
 
 
 
@@ -543,15 +597,33 @@ def create_app(data_root: Path = DATA_ROOT):
 
     @app.post('/api/batches/{batch_id}/stop')
 
-    async def stop_batch(batch_id: str):
+    async def stop_batch(batch_id: str, test_id: str | None = None):
 
         batch = Batch(store, batch_id)
 
-        batch.read()
+        state=batch.read()
+        batch.selected_jobs(state,test_id)
 
-        batch.request_stop()
+        batch.request_stop(test_id)
+        for run in list(manager.live.values()):
+            if run.meta.get('batch_id')==batch_id and (test_id is None or run.meta.get('test_id')==test_id):
+                run.stop_requested = True
+                if run.meta['status'] != 'running':
+                    await run.stop()
 
-        return {'id':batch_id,'stop_requested':True}
+        return {'id':batch_id,'test_id':test_id,'stop_requested':True}
+
+    @app.delete('/api/batches/{batch_id}/tests/{test_id:path}')
+    async def delete_test(batch_id: str, test_id: str):
+        batch=batch_runners.get(batch_id) or Batch(store,batch_id)
+        batch.selected_jobs(batch.read(),test_id)
+        batch.request_stop(test_id)
+        result = batch.delete_test(test_id)
+        for run_id, run in list(manager.live.items()):
+            if run.meta.get('batch_id')==batch_id and run.meta.get('test_id')==test_id:
+                await run.engine.close()
+                manager.live.pop(run_id, None)
+        return result
 
 
 
@@ -566,8 +638,15 @@ def create_app(data_root: Path = DATA_ROOT):
         batch = Batch(store, batch_id)
 
         state = batch.read()
+        if state.get('planner_spec') and request.test_id is None:
+            raise ValueError('Choose one test to run. Refresh the page to use the per-test controls.')
+        selected=batch.selected_jobs(state,request.test_id)
+        if any(j['status']=='pending' and j['attempts'] for j in selected):
+            raise ValueError('Continue the original unfinished runs using Resume; fresh copies are disabled')
+        if request.technical_retries:
+            raise ValueError('Automatic fresh-run retries are disabled; resume the original interrupted run')
 
-        if not request.allow_live and any(j['config']['cognition']['provider']!='scripted' for j in state['jobs']):
+        if not request.allow_live and any(j['config']['cognition']['provider']!='scripted' for j in selected):
 
             raise ValueError('Live model execution must be explicitly enabled in the run request')
 
@@ -581,7 +660,7 @@ def create_app(data_root: Path = DATA_ROOT):
 
                 await batch.execute(max_jobs=request.max_jobs, technical_retries=request.technical_retries,
 
-                                    parallelism=request.parallelism, allow_live=request.allow_live)
+                                    parallelism=request.parallelism, allow_live=request.allow_live,test_id=request.test_id)
 
             except Exception as exc:
 
@@ -590,6 +669,9 @@ def create_app(data_root: Path = DATA_ROOT):
                 failed.update(status='paused', error=str(exc))
 
                 store.write_json(batch.path, failed)
+
+            finally:
+                batch.active_state=None
 
 
 
@@ -602,8 +684,9 @@ def create_app(data_root: Path = DATA_ROOT):
         task.add_done_callback(lambda finished: finished.exception() if not finished.cancelled() else None)
 
         batch_tasks[batch_id] = task
+        batch_runners[batch_id] = batch
 
-        return {'id':batch_id,'status':'running','max_jobs':request.max_jobs}
+        return {'id':batch_id,'status':'running','max_jobs':request.max_jobs,'test_id':request.test_id}
 
 
 

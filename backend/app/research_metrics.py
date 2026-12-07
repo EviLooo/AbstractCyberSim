@@ -115,6 +115,7 @@ def reduce_research(frames, horizon=None, termination_reason=None):
             'worker_wait_ticks': waits, 'recipient_copy_bytes_created': sum(m.get('bytes', 0) for m in messages),
             'recipient_copy_bytes_delivered': sum(m.get('bytes', 0) for m in messages if m['status']=='delivered'),
             'assignment_copies': sum(m['kind']=='assignment' for m in messages),
+            'objective_copies': sum(m['kind']=='objective' for m in messages),
             'claim_copies': sum(m['kind']=='claim' for m in messages),
             'report_copies': sum(m['kind']=='report' for m in messages),
             'evidence_uses': len(ages), 'peer_evidence_uses': relays,

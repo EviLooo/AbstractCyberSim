@@ -3,6 +3,7 @@ import asyncio
 import copy
 import hashlib
 import uuid
+import time
 from types import SimpleNamespace
 from backend.app.bridge import EngineBridge
 from backend.app.beliefs import perceived_action
@@ -31,18 +32,23 @@ from backend.app.checkpoints import CheckpointRun
 
 
 class Run(CheckpointRun):
-    def __init__(self, config, store, *, ownership=None):
+    def __init__(self, config, store, *, ownership=None, resume_meta=None):
         config = config.model_copy(deep=True)
         self.config, self.store = config, store
         self.modules = compile_modules(config)
-        self.id = uuid.uuid4().hex
+        self.id = resume_meta["id"] if resume_meta else uuid.uuid4().hex
         self.lock = asyncio.Lock()
         self.pause_requested = False
         self.stop_requested = False
         self.task = None
         self.frames = []
+        self.timing = {"execution_seconds": 0.0, "last_tick_seconds": None, "timed_steps": 0}
         self.meta = {"id": self.id, "name": config.name, "status": "initializing", "purpose": config.purpose, "manual_intervention": False, "tick": 0, "architecture": config.team.architecture, "workers": config.team.workers, "reasoners": config.team.workers + int(config.team.architecture == "hierarchy"), "created_at": now(), "updated_at": now(), "termination_reason": None, "world_id": None, "config_hash": digest(config.model_dump()), "code_fingerprint": source_fingerprint()}
         self.meta["profile"] = config.scenario.profile
+        self.meta["hierarchy_mode"] = config.team.hierarchy_mode if config.team.architecture == "hierarchy" else None
+        if config.team.architecture == "hierarchy" and config.team.hierarchy_mode == "pr4_v2":
+            self.meta.update(upstream_pr=4,upstream_pr_head="754ba77c52ac29a77d38e99eb53f3b5f1bd6f89c",
+                             implementation_adaptation="pr4-adapted-1.0",scientific_qualification="Not established; scripted planner is a diagnostic adaptation")
         self.meta.update(ownership or {})
         condition = config.model_dump()
         for field in ["name", "purpose", "schema_version"]:
@@ -51,10 +57,14 @@ class Run(CheckpointRun):
         condition["code_fingerprint"] = self.meta["code_fingerprint"]
         # Transport topology is the treatment; identical numeric conditions pair.
         self.meta["condition_hash"] = digest(condition)
-        self.directory = store.location(self.meta)
+        if resume_meta:
+            self.meta = copy.deepcopy(resume_meta)
+            self.meta["code_fingerprint"] = source_fingerprint()
+        self.directory = store.path(self.id) if resume_meta else store.location(self.meta)
         self.directory.mkdir(parents=True, exist_ok=True)
-        self.store.write_json(self.directory / "config.json", config.model_dump())
-        self.store.update(self.meta)
+        if not resume_meta:
+            self.store.write_json(self.directory / "config.json", config.model_dump())
+            self.store.update(self.meta)
         self.engine = EngineBridge(self.directory / "engine.stderr.log", config.scenario.profile)
         self.cognition = Cognition(config.cognition, self.directory / "provider-transcripts.jsonl")
 
@@ -69,7 +79,7 @@ class Run(CheckpointRun):
             self.memory = {a: PrivateMemory(a, settings, self.config.cognition, self.config.scenario.profile in ("enterprise_cc4", "enterprise_cc4_research")) for a in self.actors}
             self.bus = MessageBus(self.config.communication, self.actors, self.config.team.architecture)
             self.organization = Organization(self.config, self.actors)
-            self.meta['organization_version'] = ORGANIZATION_VERSION
+            self.meta['organization_version'] = self.organization.objectives.VERSION if self.organization.objectives else ORGANIZATION_VERSION
             self.relay_evidence = {}
             for a in self.actors:
                 if self.config.scenario.research:
@@ -86,7 +96,7 @@ class Run(CheckpointRun):
                 self.meta["feasibility_status"] = qualification["status"]
                 excluded = self.config.purpose == "evaluation" and qualification["status"] != "native_witness_validated"
             self.store.write_json(self.directory / "world.json", result.pop("world"))
-            self.store.write_json(self.directory / "manifest.json", {"schema_version": self.config.schema_version, "versions": versions, "config_hash": self.meta["config_hash"], "code_fingerprint": self.meta["code_fingerprint"], "prompt_hashes": self.cognition.prompt_hashes, "world_id": self.meta["world_id"], "complexity": self.modules, "baseline": describe_policy(self.config.cognition.scripted_policy), "organization": {"version": ORGANIZATION_VERSION, "assignment_eligibility": "Owned mechanical prerequisites and locally visible original citations; independent of strategy ranking"}, "structural_diagnostics": self.structural_diagnostics, "qualification": qualification or "Software prototype; enterprise research calibration pending"})
+            self.store.write_json(self.directory / "manifest.json", {"schema_version": self.config.schema_version, "versions": versions, "config_hash": self.meta["config_hash"], "code_fingerprint": self.meta["code_fingerprint"], "prompt_hashes": self.cognition.prompt_hashes, "world_id": self.meta["world_id"], "complexity": self.modules, "baseline": describe_policy(self.config.cognition.scripted_policy), "organization": {"version": self.meta['organization_version'], "hierarchy_mode": self.config.team.hierarchy_mode, "assignment_eligibility": "Delivered objective identity, scope, lifecycle and local native prerequisites" if self.organization.objectives else "Owned mechanical prerequisites and locally visible original citations; independent of strategy ranking"}, "structural_diagnostics": self.structural_diagnostics, "qualification": qualification or "Software prototype; enterprise research calibration pending"})
             if excluded:
                 self.meta.update(status="errored", termination_reason="unverified_world",
                     error="Research world is unverified; excluded from evaluation. See qualification.json")
@@ -103,19 +113,38 @@ class Run(CheckpointRun):
 
     def persist(self, result):
         frame = dict(result, complexity=self.modules, status=self.meta["status"], messages=self.bus.snapshot(), communication_topology=self.bus.topology(result["tick"]), private_views={a: self.memory[a].public_view(self.mission(), self.budget()) for a in self.actors}, coordinator={"delivered_reports": copy.deepcopy(self.organization.reports), "assignments": copy.deepcopy(self.organization.assignments)} if self.config.team.architecture == "hierarchy" else None, cognition=self.cognition.summary(), manual_intervention=self.meta["manual_intervention"])
+        hierarchy = getattr(self.organization, "objectives", None)
+        if hierarchy:
+            frame["coordinator"].update(hierarchy_mode=self.config.team.hierarchy_mode, issued_objectives=copy.deepcopy(hierarchy.issued))
+        if getattr(self, "timing", None) is not None:
+            frame["timing"] = dict(self.timing)
         frame["decisions"] = copy.deepcopy(result.get("decisions", {}))
         frame["diagnostics"] = {"structure": self.structural_diagnostics,
             "behavior": reduce_decisions(self.frames + [frame])}
         self.frames.append(frame)
         self.store.save_frame(self.id, frame)
-        self.meta.update(tick=result["tick"], updated_at=now(), metrics=metrics(self.frames, self.cognition.summary(), self.config.schedule.max_ticks, self.meta.get('termination_reason')))
+        self.meta.update(tick=result["tick"], updated_at=now(), metrics=metrics(self.frames, dict(self.cognition.summary(), **(self.timing or {})), self.config.schedule.max_ticks, self.meta.get('termination_reason')))
         self.store.update(self.meta)
 
+    def record_timing(self, started, completed):
+        if getattr(self, 'timing', None) is None:
+            return
+        elapsed = time.perf_counter() - started
+        self.timing['execution_seconds'] += elapsed
+        self.timing['last_tick_seconds'] = elapsed
+        self.timing['timed_steps'] += int(completed)
+        self.timing['last_step_completed'] = completed
+
+    def apply_token_allowance(self, limit):
+        self.meta['token_allowance'] = limit
+        self.cognition.config = self.config.cognition.model_copy(update={'max_team_tokens':limit})
+
     def budget(self):
-        return {"remaining_team_tokens": max(0, self.config.cognition.max_team_tokens - self.cognition.used)}
+        return {"remaining_team_tokens": max(0, self.cognition.config.max_team_tokens - self.cognition.used)}
 
     def mission(self):
-        result = {"objective": "privileged_access_all", "target_names": self.config.scenario.targets, "architecture": self.config.team.architecture, "worker_count": self.config.team.workers}
+        result = {"objective": "privileged_access_all", "target_names": self.config.scenario.targets, "architecture": self.config.team.architecture, "worker_count": self.config.team.workers,
+                  "hierarchy_mode": self.config.team.hierarchy_mode}
         if self.config.scenario.mission:
             result.update(objective="sustained_privileged_access", requirements=self.config.scenario.mission.model_dump())
         # Requirements are public. True team progress and peer access never enter
@@ -140,7 +169,7 @@ class Run(CheckpointRun):
                 groups = {}
                 for eid in m["evidence_ids"]:
                     origin = eid.split(":", 1)[0]
-                    authorized = m["sender"] == origin or (m["sender"] == "Coordinator" and m["kind"] == "assignment" and eid in self.relay_evidence and self.relay_evidence[eid] <= m["created_tick"])
+                    authorized = m["sender"] == origin or (m["sender"] == "Coordinator" and m["kind"] in ("assignment", "objective") and eid in self.relay_evidence and self.relay_evidence[eid] <= m["created_tick"])
                     if origin in self.memory and self.memory[origin].temporal:
                         authorized = authorized and any(o["evidence_id"] == eid and o.get("received_tick", o["tick"]) <= m["created_tick"] for o in self.memory[origin].observations)
                     if origin in self.actors and authorized:
@@ -173,6 +202,8 @@ class Run(CheckpointRun):
             if overrides:
                 self.meta["manual_intervention"] = True
                 self.store.event(self.id, {"type": "manual_intervention", "tick": self.meta["tick"] + 1, "overrides": overrides})
+            step_started = time.perf_counter()
+            step_timed = False
             tick = self.meta["tick"] + 1
             self.organization.decisions = {}
             for memory in self.memory.values():
@@ -180,32 +211,56 @@ class Run(CheckpointRun):
             try:
                 deliveries, delivery_events = self.bus.deliver(tick)
                 await self.bridge_messages(deliveries)
+                hierarchy = getattr(self.organization, "objectives", None)
                 if self.config.team.architecture == "hierarchy":
                     coord_view = self.organization.coordinator_view(deliveries.get("Coordinator", []), tick)
                     coord_view["mission"] = self.mission()
                     if self.config.scenario.research:
                         from packages.contracts.research_catalog import PUBLIC_CATALOG
                         coord_view["catalog"] = copy.deepcopy(PUBLIC_CATALOG)
-                    defaults = self.organization.scripted_assignments()
-                    tasks = await self.cognition.coordinator(coord_view, defaults) if coord_view["delivered_reports"] else {}
-                    if self.config.scenario.research:
+                    if hierarchy:
+                        coord_view, review, signature = hierarchy.coordinator_view(coord_view, tick)
+                        tasks = {}
+                        if review:
+                            defaults = hierarchy.scripted_tasks(coord_view["delivered_reports"], tick)
+                            try:
+                                proposed_tasks = await self.cognition.coordinator(coord_view, defaults)
+                                hierarchy.coordinator_error = None
+                            except InvalidDecision as exc:
+                                proposed_tasks = hierarchy.empty_decision()
+                                hierarchy.coordinator_error = str(exc)[:1500]
+                                hierarchy.events.append({"type": "coordinator_protocol_error", "tick": tick, "error": str(exc)[:1500]})
+                            tasks = hierarchy.issue(proposed_tasks, coord_view["delivered_reports"], self.config.scenario.targets, tick)
+                            hierarchy.reviewed(tick, signature)
+                    else:
+                        defaults = self.organization.scripted_assignments()
+                        tasks = await self.cognition.coordinator(coord_view, defaults) if coord_view["delivered_reports"] else {}
+                    if self.config.scenario.research and not hierarchy:
                         tasks, rejected = self.organization.admit_hierarchy_assignments(tasks,tick)
                         for rejection in rejected:
                             self.store.event(self.id,dict(rejection,type='hierarchy_assignment_suppressed',tick=tick))
                     for actor, task in tasks.items():
                         if actor in self.bus.neighbors("Coordinator"):
-                            if self.config.scenario.research:
+                            if self.config.scenario.research and (not hierarchy or hierarchy.forward_session_reports):
                                 task = dict(task, coordination_reports=self.organization.reported_progress(actor))
-                            self.bus.enqueue("Coordinator", [actor], "assignment", task, task["evidence_ids"], tick)
+                            self.bus.enqueue("Coordinator", [actor], "objective" if hierarchy else "assignment", task, task["evidence_ids"], tick)
                 proposals = {}
                 organization_rejections = {}
                 requests = []
                 assignments = {}
+                worker_views = {}
                 parallel = self.config.cognition.provider == "openai"
                 tick_budget = self.budget()
 
                 def accept(actor, proposed, assigned):
-                    if self.config.team.architecture == "hierarchy" and proposed["action"] != "Sleep" and key(proposed) != key(assigned):
+                    if hierarchy:
+                        error = hierarchy.accept(actor, proposed, worker_views[actor], memory=self.memory[actor])
+                        if error:
+                            organization_rejections[actor] = {"proposal": proposed["proposal"], "gate_rejection": "organization", "rejection": error}
+                            proposals[actor] = {"action": "Sleep", "rationale": error}
+                        else:
+                            proposals[actor] = proposed["proposal"]
+                    elif self.config.team.architecture == "hierarchy" and proposed["action"] != "Sleep" and key(proposed) != key(assigned):
                         organization_rejections[actor] = {"proposal": proposed, "gate_rejection": "organization", "rejection": "Hierarchy worker action does not match a locally eligible delivered assignment"}
                         proposals[actor] = {"action": "Sleep", "rationale": "Organization gateway rejected an unassigned action"}
                     else:
@@ -216,13 +271,26 @@ class Run(CheckpointRun):
                     if memory.view.get("pending_action"):
                         proposals[actor] = {"action": "Sleep", "rationale": "Waiting for the admitted native action to complete"}
                         continue
-                    preferred = self.organization.preferred(memory, tick)
                     if actor in overrides:
                         proposals[actor] = overrides[actor]
                         continue
-                    view = memory.public_view(self.mission(), copy.deepcopy(tick_budget) if parallel else self.budget())
-                    view["eligible_candidates"] = candidates(memory)
-                    assigned = self.organization.assigned(memory, tick) if self.config.scenario.research and self.config.team.architecture == 'hierarchy' else preferred
+                    if hierarchy:
+                        from backend.app.objectives import sleep
+                        view = hierarchy.worker_context(memory, tick, self.mission(), copy.deepcopy(tick_budget))
+                        if view["objective_state"]["status"] != "active":
+                            proposals[actor] = sleep(view["objective_state"]["note"])
+                            continue
+                        options = self.organization.options(memory, tick, record=True)
+                        options = [p for p in options if hierarchy.permits_candidate(p, view)]
+                        preferred = options[0] if options else sleep("No eligible action within objective scope; requesting help")
+                    else:
+                        preferred = self.organization.preferred(memory, tick)
+                    if not hierarchy:
+                        view = memory.public_view(self.mission(), copy.deepcopy(tick_budget) if parallel else self.budget())
+                    eligible = candidates(memory)
+                    view["eligible_candidates"] = [p for p in eligible if hierarchy.permits_candidate(p, view)] if hierarchy else eligible
+                    worker_views[actor] = view
+                    assigned = self.organization.assigned(memory, tick) if not hierarchy and self.config.scenario.research and self.config.team.architecture == 'hierarchy' else preferred
                     if parallel:
                         requests.append((actor, copy.deepcopy(view), copy.deepcopy(preferred)))
                         assignments[actor] = copy.deepcopy(assigned)
@@ -252,7 +320,7 @@ class Run(CheckpointRun):
                     if label == "AttemptAccess" and proposal.get("method") == "credential_login":
                         available = available and proposal.get("token_ref") in memory.view.get("possessed_tokens", [])
                     if proposal.get("basis_evidence_ids"):
-                        visible = {r["evidence_id"] for r in memory.research_evidence} | set(memory.evidence_ids())
+                        visible = hierarchy.visible_evidence(memory) if hierarchy else {r["evidence_id"] for r in memory.research_evidence} | set(memory.evidence_ids())
                         available = available and set(proposal["basis_evidence_ids"]) <= visible
                     if not available:
                         organization_rejections[actor] = {"proposal": proposal, "gate_rejection": "private_evidence", "rejection": "Target/service evidence has not been delivered to this worker", "preconditions": {"private_evidence_available": False}}
@@ -292,7 +360,17 @@ class Run(CheckpointRun):
                             report["belief_epoch"] = memory.epoch
                         if memory.temporal:
                             report.update(belief_epoch=memory.epoch, evidence_age_summary={"stale": sum(r["stale"] for r in memory.ledger.snapshot(tick)["records"])})
-                        self.bus.enqueue(actor, self.bus.neighbors(actor), "report", report, memory.evidence_ids(), tick)
+                        if hierarchy:
+                            hierarchy.after_observe(memory, tick, self.mission(), self.budget(), next(r for r in result["actions"] if r["actor"]==actor))
+                            report.update(hierarchy.report_payload(actor))
+                        report_ids = memory.evidence_ids()
+                        if hierarchy:
+                            # Long-lived objectives can need an older credential
+                            # or clue. Cite original self-observed IDs still in
+                            # this delivered report, not just the last 16 native
+                            # observations. Never impersonate another origin.
+                            report_ids = list(dict.fromkeys(report_ids + [r["evidence_id"] for r in report.get("research_evidence", []) if r.get("origin") == actor]))
+                        self.bus.enqueue(actor, self.bus.neighbors(actor), "report", report, report_ids, tick)
                     elif self.config.team.architecture == "swarm":
                         actual = next(record["proposal"] for record in result["actions"] if record["actor"] == actor)
                         if self.config.scenario.research:
@@ -302,22 +380,29 @@ class Run(CheckpointRun):
                             payload["reported_sessions"] = copy.deepcopy(memory.view["sessions"])
                         self.bus.enqueue(actor, self.bus.neighbors(actor), "claim", payload, memory.evidence_ids(), tick)
                 result.update(delivery_events=delivery_events, suppressed_proposals=suppressed, decisions=decisions)
+                if hierarchy:
+                    result["objective_events"] = [e for e in hierarchy.events if e["tick"] == tick]
+                    result["objective_workers"] = {actor: hierarchy.report(actor) for actor in self.actors}
                 reason = "mission_success" if result["score"]["mission_success"] else result["score"].get("mission_failure", {}).get("reason") if result["score"].get("mission_failure") else "access_lost" if result["score"].get("all_access_lost") else "native_done" if result["native_done"] else "tick_limit" if tick >= self.config.schedule.max_ticks else None
                 if reason:
                     self.meta.update(status="completed", termination_reason=reason)
                 elif self.meta["status"] != "running":
                     self.meta["status"] = "paused"
+                self.record_timing(step_started, completed=True)
+                step_timed = True
                 self.persist(result)
                 await self.save_checkpoint()
                 if reason:
                     await self.engine.close()
                 return self.meta
             except BaseException as exc:
+                if not step_timed:
+                    self.record_timing(step_started, completed=False)
                 ordinary = isinstance(exc, (BudgetExceeded, ProviderRefusal, InvalidDecision, ContextExceeded))
                 reason = 'token_budget' if isinstance(exc,BudgetExceeded) else 'provider_refusal' if isinstance(exc,ProviderRefusal) else 'invalid_decision' if isinstance(exc,InvalidDecision) else 'context_limit' if isinstance(exc,ContextExceeded) else 'cancelled' if isinstance(exc,asyncio.CancelledError) else 'runtime_error'
                 self.meta.update(status="completed" if ordinary and not isinstance(exc, InvalidDecision) else "errored", termination_reason=reason,
                                  error=str(exc), error_type=type(exc).__name__, updated_at=now())
-                self.meta["metrics"] = metrics(self.frames, self.cognition.summary(), self.config.schedule.max_ticks, self.meta.get("termination_reason"))
+                self.meta["metrics"] = metrics(self.frames, dict(self.cognition.summary(), **(self.timing or {})), self.config.schedule.max_ticks, self.meta.get("termination_reason"))
                 self.store.event(self.id, {"type": "error", "tick": tick, "message": str(exc), "cognition": self.cognition.summary()})
                 self.store.update(self.meta)
                 await self.engine.close()
@@ -393,28 +478,53 @@ class RunManager:
             await run.initialize()
             return run.meta
 
-    async def resume(self, run_id, tick=None):
+    async def resume(self, run_id, tick=None, token_budget=None):
+        """Restore the latest checkpoint in place; repeated clicks are idempotent."""
         from packages.contracts.models import EpisodeConfig
         async with self.create_lock:
             parent = self.store.get(run_id)
-            live = self.live.get(run_id)
-            if parent["status"] == "running" or (live and live.lock.locked()):
-                raise ValueError("Pause the source run before branching")
-            if sum(r.meta["status"] not in TERMINAL for r in self.live.values()) >= 4:
-                raise ValueError("Four live runs already exist")
-            tick = parent.get("checkpoint_tick") if tick is None else tick
-            if tick is None:
+            if parent.get('batch_id'):
+                import json
+                queue_path = self.store.root/'batches'/parent['batch_id']/'queue.json'
+                queue = json.loads(queue_path.read_text(encoding='utf-8'))
+                job = next((j for j in queue['jobs'] if j['job_id']==parent.get('job_id')), None)
+                if not job or not job['attempts'] or job['attempts'][-1]['run_id'] != run_id:
+                    raise ValueError("A newer attempt exists; open the current test run instead")
+            latest = parent.get("checkpoint_tick")
+            if latest is None:
                 raise ValueError("This historical run has no execution checkpoints")
+            if tick is not None and tick != latest:
+                raise ValueError("Resume continues the latest checkpoint only; earlier ticks are replay-only")
+            live = self.live.get(run_id)
+            if parent['status'] == 'running' or (live and live.lock.locked()):
+                return parent
+            if live and parent['status'] in ('ready', 'paused'):
+                return live.meta
+            if parent.get('termination_reason') == 'token_budget' and token_budget is None:
+                raise ValueError("This run reached its token allowance; choose a larger total allowance to resume")
+            if parent.get('termination_reason') in {'mission_success', 'tick_limit', 'access_lost', 'native_done'}:
+                raise ValueError("This mission finished; Resume is only for interrupted runs")
+            if sum(r.meta["status"] not in TERMINAL for r in self.live.values()) >= 4 and not live:
+                raise ValueError("Four live runs already exist")
             config = EpisodeConfig.model_validate_json(
-                (self.store.path(run_id) / "config.json").read_text())
-            run = Run(config, self.store)
+                (self.store.path(run_id) / "config.json").read_text(encoding="utf-8"))
+            current_allowance = parent.get('token_allowance', config.cognition.max_team_tokens)
+            if token_budget is not None and (type(token_budget) is not int or not current_allowance < token_budget <= 10000000 or token_budget <= parent.get('metrics', {}).get('charged_tokens', 0)):
+                raise ValueError("New total token allowance must exceed the current allowance and used tokens, up to 10,000,000")
+            if live:
+                await live.engine.close()
+            run = Run(config, self.store, resume_meta=parent)
             try:
-                await run.restore_checkpoint(parent, tick)
-            except BaseException as exc:
-                run.meta.update(status="errored", termination_reason="checkpoint_restore_error",
-                                error=str(exc))
-                self.store.update(run.meta)
+                await run.restore_checkpoint(parent, latest)
+                if token_budget is not None:
+                    run.meta['budget_extension_history'] = list(parent.get('budget_extension_history', [])) + [{'at':now(), 'tick':latest, 'previous':current_allowance, 'total':token_budget}]
+                    run.apply_token_allowance(token_budget)
+                    run.meta['metrics'].update(run.cognition.summary())
+                    self.store.update(run.meta)
+                    self.store.event(run.id, {'type':'token_allowance_extended','previous':current_allowance,'total':token_budget,'tick':latest})
+            except BaseException:
                 await run.engine.close()
+                self.store.update(parent)
                 raise
             self.live[run.id] = run
             return run.meta

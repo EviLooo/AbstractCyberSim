@@ -6,8 +6,11 @@ import json
 import os
 import time
 import httpx
+from backend.app.accounting import rejected_without_generation, VERSION as ACCOUNTING_VERSION
+from backend.app.costs import response_cost, PRICING_VERSION, PRICING_SOURCE
 from pydantic import ValidationError
 from packages.contracts.models import ActionProposal
+from packages.contracts.objectives import Objective, ObjectiveWorkerDecision
 from backend.app.settings import ROOT
 from backend.app.context import prepare_context
 
@@ -215,11 +218,16 @@ class WorkingContext:
                 "subjects_preview_limit": 32}
 
     def decision_schema(self, schema):
-        return {"type": "object", "additionalProperties": False,
+        schema = copy.deepcopy(schema)
+        definitions = schema.pop("$defs", None)
+        result = {"type": "object", "additionalProperties": False,
                 "properties": {
                     "decision": {"anyOf": [schema, {"type": "null"}]},
                     "context_request": {"anyOf": [self.schema, {"type": "null"}]}},
                 "required": ["decision", "context_request"]}
+        if definitions:
+            result["$defs"] = definitions
+        return result
 
     def read(self, query):
         self.reads += 1
@@ -263,6 +271,7 @@ class WorkingContext:
 class Cognition:
     def __init__(self, config, transcript_path):
         self.config = config
+        self.initial_token_allowance = config.max_team_tokens
         self.path = transcript_path
         self._budget_lock = asyncio.Condition()
         self._reserved_tokens = 0
@@ -273,7 +282,10 @@ class Cognition:
         self.refusals = 0
         self.prompt_hashes = {}
         self.actor_usage = {}
-        for role in ["worker", "coordinator"]:
+        self.cost_tracking = True
+        self.cost_usd = 0.0
+        self.unknown_cost_calls = 0
+        for role in ["worker", "coordinator", "worker_objectives_v2", "coordinator_objectives_v2"]:
             text = system_instructions(role)
             self.prompt_hashes[role] = hashlib.sha256(text.encode()).hexdigest()
 
@@ -387,16 +399,27 @@ class Cognition:
             record["error_type"] = type(exc).__name__
             if getattr(exc, "response", None) is not None and getattr(exc.response, "text", None):
                 record["error_detail"] = exc.response.text[:1000]
+                record["http_status"] = exc.response.status_code
             if "charged_tokens" not in record:
-                self.unknown_usage += 1
-                self.used += reserve
-                record.update(charged_tokens=reserve, usage_status="unknown_reserved")
+                if rejected_without_generation(record):
+                    record.update(charged_tokens=0, usage_status='rejected_unbilled')
+                else:
+                    self.unknown_usage += 1
+                    self.used += reserve
+                    record.update(charged_tokens=reserve, usage_status="unknown_reserved")
             raise
         finally:
             async with self._budget_lock:
                 self._reserved_tokens -= reserve
                 self._budget_lock.notify_all()
             usage = self.actor_usage.setdefault(actor, {'role': role, 'calls': 0, 'charged_tokens': 0, 'repair_calls': 0})
+            cost = 0.0 if rejected_without_generation(record) else response_cost(self.config.provider, self.config.model, record.get("response"))
+            if getattr(self, 'cost_tracking', False):
+                self.cost_usd += cost or 0.0
+                self.unknown_cost_calls += int(cost is None)
+                usage['cost_usd_known'] = usage.get('cost_usd_known', 0.0) + (cost or 0.0)
+                usage['unknown_cost_calls'] = usage.get('unknown_cost_calls', 0) + int(cost is None)
+                record.update(cost_usd=cost, pricing_version=PRICING_VERSION, pricing_source=PRICING_SOURCE)
             usage['calls'] += 1
             usage['charged_tokens'] += record.get('charged_tokens', 0)
             usage['repair_calls'] += int('format_repair' in source_view)
@@ -500,7 +523,10 @@ class Cognition:
         return {request[0]: result for request, result in zip(requests, results)}
 
     async def worker(self, actor, view, preferred):
-        supplied = dict(view, suggested_action=preferred)
+        if view.get("hierarchy_mode") == "pr4_v2":
+            from backend.app.pr4_adapter import worker_decision
+            return await worker_decision(self, actor, view, preferred)
+        supplied = dict(view) if view.get("hierarchy_mode") == "objectives_v2" else dict(view, suggested_action=preferred)
         evidence_ids = None
         if "research_evidence" in view:
             evidence_ids = {r["evidence_id"] for r in view.get("research_evidence", [])}
@@ -517,13 +543,71 @@ class Cognition:
             evidence_ids = {eid for eid in evidence_ids if isinstance(eid, str)}
 
         def validate(raw):
+            if view.get("hierarchy_mode") == "objectives_v2":
+                if not isinstance(raw, dict):
+                    raise InvalidDecision("Return an objective worker decision object")
+                raw["proposal"] = sanitize_proposal(raw.get("proposal"), evidence_ids)
+                result = ObjectiveWorkerDecision.model_validate(raw).model_dump()
+                state = view["objective_state"]
+                if result["objective_id"] != state["objective_id"]:
+                    raise InvalidDecision("Use the delivered objective_id")
+                if result["status"] == "request_assignment":
+                    raise InvalidDecision("Report the active objective completed or blocked instead")
+                from backend.app.objectives import achieved, in_scope
+                if result["status"] == "completed" and not achieved(state["task"]["objective"], view, view.get("history", []), state["received_tick"]):
+                    from packages.contracts.objectives import GOAL_DEFINITIONS
+                    raise InvalidDecision("Objective is NOT complete. Required: " + GOAL_DEFINITIONS[state["task"]["objective"]["goal"]] + " Return active with your own next in-scope action, or blocked with Sleep if you cannot meet this requirement within the remaining limits.")
+                if not in_scope(result["proposal"], state["task"]["objective"], view):
+                    raise InvalidDecision("Action target is outside the objective scope; report blocked to request reassignment")
+                return result
             result = sanitize_proposal(raw, evidence_ids)
             return ActionProposal.model_validate(result).model_dump()
 
+        if view.get("hierarchy_mode") == "objectives_v2":
+            fallback = {"objective_id": view["objective_state"]["objective_id"],
+                        "status": "blocked" if preferred["action"] == "Sleep" else "active",
+                        "note": preferred.get("rationale", "Pursuing delegated objective")[:500], "proposal": preferred}
+            try:
+                return await self.validated_decision("worker", actor, supplied,
+                    ObjectiveWorkerDecision.model_json_schema(), fallback, validate)
+            except InvalidDecision as exc:
+                # An invalid output is not success and must not choose a native
+                # action for the model. Isolate it to this objective, report the
+                # real validation failure to the leader, and let peers continue.
+                error = str(exc)[:1500]
+                return {"objective_id": view["objective_state"]["objective_id"], "status": "blocked",
+                        "note": "Worker output remained invalid after correction; coordinator review required.",
+                        "proposal": ActionProposal(action="Sleep", rationale="Invalid objective decision; no action executed").model_dump(),
+                        "validation_error": error}
         return await self.validated_decision(
             "worker", actor, supplied, ActionProposal.model_json_schema(), preferred, validate)
 
     async def coordinator(self, view, default):
+        if view.get("hierarchy_mode") == "pr4_v2":
+            from backend.app.pr4_adapter import coordinator_decision
+            return await coordinator_decision(self, view, default)
+        if view.get("hierarchy_mode") == "objectives_v2":
+            schema = {"type": "object", "properties": {a: {"anyOf": [
+                Objective.model_json_schema(), {"type": "null"}]} for a in view["workers"]}, "additionalProperties": False}
+            def validate_objectives(raw):
+                if not isinstance(raw, dict) or set(raw) - set(view["workers"]):
+                    raise InvalidDecision("Invalid coordinator worker bindings")
+                visible = set(view["mission"]["target_names"])
+                evidence = set()
+                for report in view["delivered_reports"]:
+                    for values in report["payload"].get("known", {}).values():
+                        visible.update(values)
+                    evidence.update(report.get("evidence_ids", []))
+                result = {}
+                for actor, task in raw.items():
+                    if task is None:
+                        continue
+                    objective = Objective.model_validate(task).model_dump()
+                    if not set(objective["scope"]) <= visible or not set(objective["evidence_ids"]) <= evidence:
+                        raise InvalidDecision("Use scope/citations from delivered reports or public mission targets only")
+                    result[actor] = objective
+                return result
+            return await self.validated_decision("coordinator", "Coordinator", view, schema, default, validate_objectives)
         schema = {"type": "object", "properties": {a: {"anyOf": [
             ActionProposal.model_json_schema(), {"type": "null"}]} for a in view["workers"]},
             "additionalProperties": False}
@@ -552,4 +636,16 @@ class Cognition:
             "coordinator", "Coordinator", view, schema, assignments, validate)
 
     def summary(self):
+        result = self._summary()
+        result.update(accounting_version=ACCOUNTING_VERSION, token_allowance=self.config.max_team_tokens, budget_extended=self.config.max_team_tokens > getattr(self, "initial_token_allowance", self.config.max_team_tokens))
+        if getattr(self, 'cost_tracking', False):
+            unknown = self.unknown_cost_calls
+            result.update(cost_usd=None if unknown else self.cost_usd, cost_usd_known=self.cost_usd,
+                          unknown_cost_calls=unknown, pricing_version=PRICING_VERSION,
+                          pricing_source=PRICING_SOURCE)
+            for usage in result['per_actor_usage'].values():
+                usage['cost_usd'] = None if usage.get('unknown_cost_calls') else usage.get('cost_usd_known', 0.0)
+        return result
+
+    def _summary(self):
         return {"provider": self.config.provider, "scripted_policy": self.config.scripted_policy, "calls": self.calls, "charged_tokens": self.used, "unknown_usage_calls": self.unknown_usage, "provider_failures": self.failures, "provider_refusals": self.refusals, "prompt_hashes": self.prompt_hashes, "is_llm": self.config.provider != "scripted", "per_actor_usage": {a: dict(v) for a,v in self.actor_usage.items()}}

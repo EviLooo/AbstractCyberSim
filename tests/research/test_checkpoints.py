@@ -1,3 +1,4 @@
+from tests.research.helpers import checkpoint_copy_for_test
 """Local native/scripted checkpoint checks. No live providers are permitted."""
 import asyncio
 import json
@@ -28,7 +29,7 @@ def test_native_branch_matches_uninterrupted_run(tmp_path, monkeypatch, architec
             original = manager.get(meta["id"])
             for _ in range(5):
                 await original.advance()
-            branch_meta = await manager.resume(original.id, 1)
+            branch_meta = await checkpoint_copy_for_test(manager,original.id, 1)
             branch = manager.get(branch_meta["id"])
             assert branch.meta["status"] == "paused"
             assert branch.meta["parent_tick"] == 1
@@ -39,7 +40,7 @@ def test_native_branch_matches_uninterrupted_run(tmp_path, monkeypatch, architec
                     assert branch.frames[-1].get(field) == original.frames[tick].get(field), field
             assert original.meta["tick"] == 5
             if recipe == "investigate" and architecture == "independent":
-                earlier = await manager.resume(branch.id, 0)
+                earlier = await checkpoint_copy_for_test(manager,branch.id, 0)
                 assert earlier["tick"] == 0
         finally:
             await manager.close()
@@ -73,7 +74,7 @@ def test_restart_corruption_and_accounting(tmp_path, monkeypatch):
         store.recover()
         restarted = RunManager(store)
         try:
-            branch = await restarted.resume(original.id, 1)
+            branch = await checkpoint_copy_for_test(restarted,original.id, 1)
             restored = restarted.get(branch["id"])
             await restored.advance()
             assert restored.frames[-1]["truth"] == expected["truth"]
@@ -81,7 +82,7 @@ def test_restart_corruption_and_accounting(tmp_path, monkeypatch):
             snapshot = store.path(original.id) / "checkpoints/000001/service.bin"
             snapshot.write_bytes(snapshot.read_bytes() + b"corruption")
             with pytest.raises(ValueError, match="corrupted"):
-                await restarted.resume(original.id, 1)
+                await checkpoint_copy_for_test(restarted,original.id, 1)
         finally:
             await restarted.close()
     asyncio.run(check())
@@ -136,7 +137,7 @@ def test_mocked_openai_error_resumes_without_replaying_old_decisions(tmp_path, m
 
 
 @pytest.mark.engine
-def test_resume_api_creates_paused_branch(tmp_path, monkeypatch):
+def test_resume_api_continues_same_run(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from backend.app.api import create_app
     async def no_http(*args, **kwargs):
@@ -148,11 +149,14 @@ def test_resume_api_creates_paused_branch(tmp_path, monkeypatch):
         run_id = original.json()["id"]
         stepped = client.post(f"/api/runs/{run_id}/step", json={})
         assert stepped.status_code == 200, stepped.text
-        branch = client.post(f"/api/runs/{run_id}/resume?tick=0")
+        client.post(f"/api/runs/{run_id}/control/stop")
+        branch = client.post(f"/api/runs/{run_id}/resume?tick=1")
         assert branch.status_code == 201, branch.text
         assert branch.json()["status"] == "paused"
-        assert branch.json()["parent_run_id"] == run_id
-        assert branch.json()["tick"] == 0
+        assert branch.json()["id"] == run_id
+        assert branch.json()["resumed_from_tick"] == 1
+        assert branch.json()["tick"] == 1
+        assert len(client.get("/api/runs").json()) == 1
         assert client.post(f"/api/runs/{run_id}/resume?tick=999").status_code == 409
 
 
@@ -189,12 +193,44 @@ def test_default_reasoning_checkpoint_migration(tmp_path, monkeypatch):
             store.write_json(original.directory / "config.json", raw_config)
             original.meta["config_hash"] = old_hash
             store.update(original.meta)
-            branch = await manager.resume(original.id, 0)
+            branch = await checkpoint_copy_for_test(manager,original.id, 0)
             restored = manager.get(branch["id"])
             assert restored.config.cognition.reasoning_effort == "none"
             await restored.advance()
             await original.advance()
             assert restored.frames[-1]["truth"] == original.frames[-1]["truth"]
+        finally:
+            await manager.close()
+    asyncio.run(check())
+
+
+@pytest.mark.engine
+def test_resume_reads_utf8_config_on_windows_default_encoding(tmp_path, monkeypatch):
+    from pathlib import Path
+    from backend.app.settings import DATA_ROOT
+    async def no_http(*args, **kwargs):
+        raise AssertionError("No API requests allowed")
+    monkeypatch.setattr(httpx.AsyncClient, "post", no_http)
+    native_read = Path.read_text
+    def windows_read(path, encoding=None, errors=None, **kwargs):
+        if encoding is None:
+            encoding = "cp1252"
+        return native_read(path, encoding=encoding, errors=errors, **kwargs)
+    async def check():
+        manager = RunManager(Store(tmp_path))
+        try:
+            data = config(workers=2, architecture="hierarchy")
+            data["name"] = "Research \u00b7 hierarchy \u2014 \u062a\u062c\u0631\u0628\u0629"
+            meta = await manager.create(EpisodeConfig.model_validate(data))
+            original = manager.get(meta["id"])
+            await original.advance()
+            await original.stop()
+            monkeypatch.setattr(Path, "read_text", windows_read)
+            branch_meta = await manager.resume(original.id, 1)
+            branch = manager.get(branch_meta["id"])
+            assert branch.config == original.config
+            assert branch.config.name == data["name"]
+            assert branch.meta["status"] == "paused"
         finally:
             await manager.close()
     asyncio.run(check())

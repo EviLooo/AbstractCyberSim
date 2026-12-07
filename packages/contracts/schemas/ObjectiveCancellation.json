@@ -1,0 +1,47 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "hierarchy_objective_delegation_v2",
+      "default": "hierarchy_objective_delegation_v2",
+      "title": "Version",
+      "type": "string"
+    },
+    "objective_id": {
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "title": "Objective Id",
+      "type": "string"
+    },
+    "worker": {
+      "pattern": "^Red_[0-7]$",
+      "title": "Worker",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "assigned_tick": {
+      "minimum": 1,
+      "title": "Assigned Tick",
+      "type": "integer"
+    },
+    "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "objective_id",
+    "worker",
+    "revision",
+    "assigned_tick",
+    "reason"
+  ],
+  "title": "ObjectiveCancellation",
+  "type": "object"
+}
