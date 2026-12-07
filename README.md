@@ -1,5 +1,56 @@
 # AbstractCyberSim
 
+## Download and view the saved research runs
+
+The optional [research snapshot](examples/shared-research.json) contains **63 saved
+runs**, tests, settings, results, model responses, messages and full tick replay,
+plus **54 latest available checkpoints**. The archive is approximately 489 MiB; allow at least 6 GiB free for the downloaded file and imported data.
+API keys, .env files, private signing keys, deleted/trash entries and opaque
+provider-encrypted content are excluded. Git alone still creates an empty database.
+
+Install Git, Node.js/npm, Python 3.12+ for the service, and Python 3.12 for the
+isolated CC4 engine. In PowerShell:
+
+```powershell
+git clone --recurse-submodules https://github.com/EviLooo/AbstractCyberSim.git
+cd AbstractCyberSim
+./tools/setup_research.ps1 -ServicePython python -CC4Python 'C:/path/to/python312.exe'
+.venv/Scripts/python.exe tools/share_saved_data.py download
+$env:RESEARCH_DATA_DIR = (Resolve-Path 'artifacts/shared-research').Path
+./tools/start.ps1
+```
+
+Open **http://127.0.0.1:8787**. Tests are under **Experiments > Saved tests & files**;
+standalone runs appear in saved environments. Importing, viewing and replaying need
+no API key and make no model calls. Nothing starts automatically. Imports verify
+published SHA-256 and file hashes, rebuild a new local database, and refuse to
+overwrite an existing destination. Leave RESEARCH_DATA_DIR unset for ordinary data.
+Historical runs may lack metrics introduced later; those fields remain blank. This is historical evidence, including failed, resumed and budget-extended runs, not a curated equal-budget benchmark.
+
+### Continuing work
+
+Reuse saved settings to create your own runs. For available execution checkpoints,
+use this **instead of** the replay-only download above, with a new empty folder:
+
+```powershell
+.venv/Scripts/python.exe tools/share_saved_data.py download --with-checkpoints --destination artifacts/shared-research-resumable
+$env:RESEARCH_DATA_DIR = (Resolve-Path 'artifacts/shared-research-resumable').Path
+./tools/start.ps1
+```
+
+Only each run's latest available checkpoint is included; every replay tick remains.
+Native checkpoints contain executable Python pickle state: opt in only for this
+trusted release. Import validates hashes without unpickling and creates a new local
+signing key. Actual Resume still requires compatible execution code and pinned engine
+dependencies. Older implementations may be replay-only on current code; safety and
+compatibility guards are not bypassed. Finished missions stay finished; compatible
+unfinished runs can Resume in place, then Run explicitly.
+
+Supply **your own** OPENAI_API_KEY in a local .env (use .env.example as a template)
+to make new OpenAI calls. No API key is shared. Step/Run may incur charges; importing
+and replaying do not. Download URL, size and checksum are in the snapshot manifest.
+
+
 Local workbench for studying how offensive cyber agent organizations behave in CybORG. The application provides network and team visualization, private-agent inspection, tick controls, message transport, saved replay, configuration, and an experiment planner.
 
 The [Experiment planner guide](docs/research/EXPERIMENT_PLANNER.md) covers named
@@ -34,7 +85,7 @@ Fresh research-only setup:
 .venv/Scripts/python.exe -m backend.app.cli serve --port 8787
 ```
 
-Implementation branch: `research-workbench`, based on the existing repository's `main`. The older Mesa prototype remains on `v-0.2`. Keep both in this repository; merge the workbench branch when it is reviewed. CybORG is a separate pinned Git submodule plus a documented two-line source patch.
+The research workbench is included on `main`. The older Mesa prototype remains on `v-0.2`. CybORG is a separate pinned Git submodule plus a documented two-line source patch.
 
 ## Start on this laptop
 
