@@ -26,7 +26,7 @@ const config = {
       background_access: 'deny', native_mission_phase_policy: 'fixed_research_policy_v1',
     },
   },
-  team: { architecture: 'hierarchy', workers: 2, claim_ttl: 5 },
+  team: { architecture: 'hierarchy', workers: 2, claim_ttl: 5, hierarchy_mode:'action_v1', coordinator_review_ticks:5 },
   communication: {
     extra_delay: 0, loss_probability: 0, bytes_per_tick: 1000000, envelopes_per_tick: 64,
     ttl: 10, seed: 17, verified_intel: true, links: null, interruptions: [],

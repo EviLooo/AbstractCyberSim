@@ -7,6 +7,11 @@ export const stages = [
 ] as const;
 export type Stage = typeof stages[number]['id'];
 export function episodeCount(plan:Plan) {return plan.tests.reduce((sum,t)=>sum+t.repetitions*t.organizations.length,0);}
+export function selectedTestPlan(plan:Plan,testId:string):Plan {
+  const test=plan.tests.find(t=>t.id===testId);
+  if(!test)throw new Error('Select a test before running.');
+  return {...plan,name:test.name,tests:[test]};
+}
 export function comparisonDifferences(test:PlannedTest) {
   const differences:string[]=[];
   if(new Set(test.organizations.map(o=>o.team.workers)).size>1)differences.push('team size');

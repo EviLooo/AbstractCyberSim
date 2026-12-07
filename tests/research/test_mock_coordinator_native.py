@@ -4,6 +4,7 @@ import json
 
 import httpx
 import pytest
+from backend.app.context import expand_context
 
 from backend.app.research_policy import ResearchPolicy
 from backend.app.runs import Run
@@ -38,7 +39,7 @@ def test_mock_leader_and_workers_use_only_their_actual_input(tmp_path, monkeypat
             pass
 
         async def post(self, url, json):
-            supplied = __import__('json').loads(json['messages'][1]['content'])
+            supplied = expand_context(__import__('json').loads(json['messages'][1]['content']))
             requests.append(supplied)
             if supplied.get('role') != 'coordinator':
                 return Response(supplied['suggested_action'])

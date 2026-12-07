@@ -207,7 +207,8 @@ def test_preview_save_reopen_and_results_are_idle(tmp_path):
             assert (await client.get('/api/batches/'+batch['id'])).json() == batch
             results = (await client.get('/api/batches/'+batch['id']+'/results')).json()
             assert len(results['groups']) == 2
-            assert len(results['benchmarks']) == 4
+            assert {m['id'] for m in results['benchmarks']} == {
+                'success', 'success_tick', 'charged_tokens', 'behavioral_variance', 'execution_seconds'}
             assert (await client.get('/api/runs')).json() == []
             blocked = await client.post('/api/batches/'+batch['id']+'/execute', json={})
             assert blocked.status_code == 409

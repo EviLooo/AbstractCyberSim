@@ -1008,6 +1008,23 @@
           "minimum": 1,
           "title": "Claim Ttl",
           "type": "integer"
+        },
+        "hierarchy_mode": {
+          "default": "action_v1",
+          "enum": [
+            "action_v1",
+            "objectives_v2",
+            "pr4_v2"
+          ],
+          "title": "Hierarchy Mode",
+          "type": "string"
+        },
+        "coordinator_review_ticks": {
+          "default": 5,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Coordinator Review Ticks",
+          "type": "integer"
         }
       },
       "title": "TeamConfig",

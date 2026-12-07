@@ -123,6 +123,8 @@ class Organization:
         self.claim_intents = {}
         self.claim_started = {}
         self.access_assignments = {}
+        from backend.app.hierarchy_registry import create_hierarchy
+        self.objectives = create_hierarchy(config, actors)
 
     def admit_hierarchy_assignments(self, tasks, tick):
         """Leader reservations use issued tasks and delivered reports only.

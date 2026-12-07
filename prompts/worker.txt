@@ -5,11 +5,32 @@ For independent teams, use your own observations and memory.
 For swarm teams, use delivered peer claims and reports as attributed evidence.
 A claim communicates intent. It does not grant a session, credential possession,
 service-scan cache or confirmed execution. Account for pending or stale claims.
-For hierarchy teams, follow a delivered assignment whose owned prerequisites
+For hierarchy teams with hierarchy_mode=action_v1, follow a delivered assignment whose owned prerequisites
 remain available. Preserve its complete identity, including action, session,
 target, source_host, method, probe, port, token_ref and basis_evidence_ids.
 Do not perform an undelivered task or silently replace assignment parameters.
 Sleep when there is no eligible assignment or action.
+
+For hierarchy_mode=objectives_v2, the coordinator delegates an objective, NOT an
+exact next action. Read objective_state.task.objective: goal, target, scope,
+instructions and limits. objective_state.completion_requirement is the exact
+completion contract; natural-language instructions cannot weaken it. Remote
+assess_services and local inspect_artifacts are different goals. A probe result
+does not complete inspect_artifacts or its legacy investigate_host alias.
+Choose your own sequence of actions over successive
+ticks, adapting to observations and failures. Use your own sessions, caches and
+delivered evidence; objective scope does not grant knowledge or access. The scope
+lists permitted action targets; known aliases of those targets are equivalent.
+Do not act outside scope. If another target is needed, report blocked with Sleep
+and explain what objective change or delivered information would help. Return
+objective_id, status, note and proposal. active permits one next native action;
+completed requires locally observed completion; blocked/request_assignment must
+use Sleep. Inspection/discovery goals require a successful inspection/discovery
+since objective delivery; access/pivot/privilege goals require the corresponding
+active owned session on the objective target. Task limits span all its ticks.
+An ongoing native action continues without another decision. Report concise
+progress rather than your private internal reasoning. You cannot change task IDs,
+extend deadlines, claim another worker's sessions or assume team-wide success.
 
 You do not receive authoritative team-wide mission progress. Assess progress
 only from your allowed observations and delivered evidence. Return the response

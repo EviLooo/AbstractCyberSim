@@ -20,7 +20,7 @@ beforeEach(()=>{
   if(method==='GET'&&u.pathname==='/api/capabilities')return reply(fixture.capabilities);
   if(method==='POST'&&u.pathname==='/api/configs/validate')return reply(JSON.parse(String(init?.body)));
   if(method==='GET'&&u.pathname.endsWith('/frame'))return reply({...fixture.frame,tick:Number(u.searchParams.get('tick')??4)});
-  if(method==='POST'&&u.pathname===`/api/runs/${TEST_RUN_ID}/resume`){posts.push({path:u.pathname+u.search,body:undefined});const branch={...runs[0],id:'c'.repeat(32),name:'RESUMED',parent_run_id:TEST_RUN_ID,parent_tick:2,tick:2};runs=[branch,...runs];return reply(branch);}
+  if(method==='POST'&&u.pathname===`/api/runs/${TEST_RUN_ID}/resume`){posts.push({path:u.pathname+u.search,body:undefined});const continued={...runs[0],name:'RESUMED',resumed_from_tick:3,tick:3,status:'paused' as const};runs=runs.map(r=>r.id===TEST_RUN_ID?continued:r);return reply(continued);}
   if(method==='POST'&&u.pathname===`/api/runs/${TEST_RUN_ID}/step`){posts.push({path:u.pathname,body:JSON.parse(String(init?.body))});runs=runs.map(r=>r.id===TEST_RUN_ID?{...r,tick:r.tick+1}:r);return reply(runs[0]);}
   if(method==='DELETE'&&u.pathname===`/api/runs/${TEST_RUN_ID}`){deletes.push(u.pathname);runs=runs.filter(r=>r.id!==TEST_RUN_ID);return reply({deleted:true});}
   unexpected.push(method+' '+u.pathname+u.search);throw Error('Unexpected test request; no engine/provider is available');
@@ -30,14 +30,15 @@ afterEach(async()=>{cleanup();await vi.runOnlyPendingTimersAsync();expect(unexpe
 async function mount(){await act(async()=>{render(<App/>);await vi.advanceTimersByTimeAsync(250);});}
 async function click(name:string|RegExp){await act(async()=>{fireEvent.click(screen.getByRole('button',{name}));});}
 
-test('checkpoint resume remains a separate branch operation; replay never invokes execution',async()=>{
- await mount();expect((screen.getByRole('button',{name:'Resume from step 3'})as HTMLButtonElement).disabled).toBe(false);
+test('checkpoint resume continues the same run at its saved checkpoint; replay never invokes execution',async()=>{
+ runs[0]={...runs[0],status:'stopped'};
+ await mount();expect((screen.getByRole('button',{name:'Resume this run from step 3'})as HTMLButtonElement).disabled).toBe(false);
  await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'1'}}));
  await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'4'}}));
- expect((screen.getByRole('button',{name:'Resume from step 4'})as HTMLButtonElement).disabled).toBe(true);
- await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'2'}}));expect(posts).toEqual([]);
- await click('Resume from step 2');expect(posts).toEqual([{path:`/api/runs/${TEST_RUN_ID}/resume?tick=2`,body:undefined}]);
- expect(window.location.search).toContain('run='+'c'.repeat(32));expect(screen.getByRole('heading',{level:1}).textContent).toBe('RESUMED');
+ expect(posts).toEqual([]);
+ await click('Resume this run from step 3');expect(posts).toEqual([{path:`/api/runs/${TEST_RUN_ID}/resume?tick=3`,body:undefined}]);
+ expect(window.location.search).toContain('run='+TEST_RUN_ID);expect(screen.getByRole('heading',{level:1}).textContent).toBe('RESUMED');
+ expect((screen.getByRole('button',{name:'Resume this run from step 3'})as HTMLButtonElement).disabled).toBe(true);
 });
 
 test('normal history excludes experiment environments; export and local deletion retain stale-poll protection',async()=>{

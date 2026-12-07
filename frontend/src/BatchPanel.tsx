@@ -27,7 +27,7 @@ export default function BatchPanel({spec}:{spec:string}) {
     return()=>clearInterval(timer);
   },[queue?.id,queue?.status]);
   return <section className="editor-panel"><div className="panel-heading"><h2>Saved sequential queue</h2><span>Explicit scripted execution</span></div>
-    <p>Saving checks the run list without starting it. A stopped run restarts as a new attempt; replay only reads the saved history.</p>
+    <p>Saving checks the run list without starting it. Continue a stopped run through Resume this run in its saved history; replay only reads saved steps.</p>
     <label className="field">Frozen study ID (empty for software checks)<input aria-label="Frozen study ID" value={freezeId} onChange={e=>setFreezeId(e.target.value.trim())}/></label>
     <label className="field">Frozen split<select aria-label="Frozen split" value={split} onChange={e=>setSplit(e.target.value)}><option value="development">Development</option><option value="validation">Validation</option><option value="test">Test</option></select></label>
     <button className="secondary" disabled={busy||queue?.status==='running'} onClick={()=>perform(async()=>{setQueue(await request('/batches'+(freezeId?'?freeze_id='+encodeURIComponent(freezeId)+'&split='+split:''),'POST',JSON.parse(spec)));setConfirmed(false);})}>Save queue without running</button>

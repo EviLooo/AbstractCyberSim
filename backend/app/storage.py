@@ -70,6 +70,8 @@ class Store:
         with self.connect() as db:
             db.execute("INSERT INTO runs VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET metadata=excluded.metadata", (metadata["id"], json.dumps(metadata)))
         self.write_json(self.path(metadata["id"]) / "metadata.json", metadata)
+        if getattr(self, "on_run_update", None):
+            self.on_run_update(metadata)
 
     def get(self, run_id):
         self.validate_run_id(run_id)
@@ -147,6 +149,7 @@ class Store:
 
     def recover(self):
         self.backfill_gate_metrics()
+        self.backfill_hierarchy_modes()
         for m in self.list():
             directory = self.path(m["id"])
             trashed = self.run_trash_path(m["id"])
@@ -155,6 +158,36 @@ class Store:
                 trashed.rename(directory)
             if m["status"] not in ["completed", "stopped", "errored", "interrupted"]:
                 self.interrupt(m['id'], 'service_restart')
+        self.reconcile_accounting()
+
+    def reconcile_accounting(self):
+        from backend.app.accounting import receipt_summary, VERSION
+        for meta in self.list():
+            old = meta.get('metrics', {})
+            if meta['status']=='running' or old.get('provider')!='openai' or 'cost_usd_known' not in old or old.get('accounting_version')==VERSION:
+                continue
+            receipt = receipt_summary(self.path(meta['id'])/'provider-transcripts.jsonl', old.get('calls', 0))
+            if receipt is None:
+                continue
+            meta.setdefault('accounting_adjustments', []).append({'at':now(), 'version':VERSION,
+                'previous_charged_tokens':old.get('charged_tokens'), 'charged_tokens':receipt['charged_tokens'],
+                'previous_unknown_calls':old.get('unknown_usage_calls'), 'unknown_calls':receipt['unknown_usage_calls']})
+            meta['metrics'].update(receipt)
+            self.update(meta)
+
+    def backfill_hierarchy_modes(self):
+        """Enrich historical labels from saved config, without changing results."""
+        for metadata in self.list():
+            if metadata.get('architecture') != 'hierarchy' or metadata.get('hierarchy_mode'):
+                continue
+            path=self.path(metadata['id'])/'config.json'
+            if not path.is_file():
+                continue
+            saved=json.loads(path.read_text(encoding='utf-8'))
+            mode=saved.get('team',{}).get('hierarchy_mode','action_v1')
+            if mode in ('action_v1','objectives_v2','pr4_v2'):
+                metadata['hierarchy_mode']=mode
+                self.update(metadata)
 
     def interrupt(self, run_id, reason):
         """Retain partial evidence and recompute terminal metrics without native state."""
@@ -167,6 +200,11 @@ class Store:
             usage = frames[-1].get('cognition', {})
             # A provider can fail after the last native frame; retain saved usage.
             usage = {key: meta.get('metrics', {}).get(key, value) for key,value in usage.items()}
+            timing = dict(frames[-1].get('timing', {}))
+            for field in ('execution_seconds','last_tick_seconds','timed_steps','last_step_completed'):
+                if field in meta.get('metrics', {}):
+                    timing[field] = meta['metrics'][field]
+            usage.update(timing)
             meta['metrics'] = metrics(frames, usage, config['schedule']['max_ticks'], reason)
             actors = frames[-1].get('private_views', {})
             pending = {actor:view['native']['pending_action'] for actor,view in actors.items()
@@ -209,8 +247,13 @@ class Store:
 
     def csv(self, metadata=None):
         output = io.StringIO()
-        fields = ["id", "name", "status", "architecture", "workers", "world_id", "purpose", "manual_intervention", "tick", "termination_reason", "success", "charged_tokens", "invalid_actions", "duplicate_actions", "message_delivered", "message_dropped", "mission_formula_version", "mission_hold_ticks", "mission_best_hold_ticks", "mission_resets", "objective_resets", "mission_deadline_tick", "scripted_policy", "decision_formula_version", "multiple_candidate_decisions", "changed_state_decisions", "completed_failed_actions", "source_switches"]
+        fields = ["id", "name", "status", "architecture", "workers", "world_id", "purpose", "manual_intervention", "tick", "termination_reason", "success", "execution_seconds", "last_tick_seconds", "cost_usd", "cost_usd_known", "unknown_cost_calls", "token_allowance", "budget_extended", "charged_tokens", "invalid_actions", "duplicate_actions", "message_delivered", "message_dropped", "mission_formula_version", "mission_hold_ticks", "mission_best_hold_ticks", "mission_resets", "objective_resets", "mission_deadline_tick", "scripted_policy", "decision_formula_version", "multiple_candidate_decisions", "changed_state_decisions", "completed_failed_actions", "source_switches"]
         fields += ['organization_rejections','private_evidence_rejections','gate_rejections','decision_attempts','rejected_decisions_total','gate_metrics_version']
+        fields += ['coordinator_reviews','delegated_objectives_issued','delegated_objectives_completed',
+                   'delegated_objectives_blocked','delegated_objectives_expired','delegated_objectives_exhausted']
+        fields += ['coordinator_protocol_errors','worker_objective_protocol_errors']
+        fields += ['delegated_objectives_completion_claimed','delegated_objectives_cancelled']
+        fields += ['hierarchy_mode','organization_version','upstream_pr_head']
         fields += ['profile','freeze_id','split','causal_world_hash','batch_id','job_id','attempt_id',
                    'research_formula_version','restricted_completion_ticks','completion_censored',
                    'admitted_access_attempts','completed_access_attempts','partial_access_attempts',

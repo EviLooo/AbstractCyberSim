@@ -1,0 +1,111 @@
+{
+  "$defs": {
+    "ObjectiveScope": {
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        },
+        "source_hosts": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Source Hosts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "targets",
+        "source_hosts"
+      ],
+      "title": "ObjectiveScope",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": "hierarchy_objective_delegation_v2",
+      "default": "hierarchy_objective_delegation_v2",
+      "title": "Version",
+      "type": "string"
+    },
+    "objective_id": {
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "title": "Objective Id",
+      "type": "string"
+    },
+    "revision": {
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "worker": {
+      "pattern": "^Red_[0-7]$",
+      "title": "Worker",
+      "type": "string"
+    },
+    "goal": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Goal",
+      "type": "string"
+    },
+    "allowed_scope": {
+      "$ref": "#/$defs/ObjectiveScope"
+    },
+    "supporting_evidence_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Supporting Evidence Ids",
+      "type": "array"
+    },
+    "assigned_tick": {
+      "minimum": 1,
+      "title": "Assigned Tick",
+      "type": "integer"
+    },
+    "expires_tick": {
+      "minimum": 2,
+      "title": "Expires Tick",
+      "type": "integer"
+    },
+    "completion_criteria": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Completion Criteria",
+      "type": "string"
+    },
+    "report_every_decision": {
+      "const": true,
+      "default": true,
+      "title": "Report Every Decision",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "objective_id",
+    "revision",
+    "worker",
+    "goal",
+    "allowed_scope",
+    "supporting_evidence_ids",
+    "assigned_tick",
+    "expires_tick",
+    "completion_criteria"
+  ],
+  "title": "DelegatedObjective",
+  "type": "object"
+}

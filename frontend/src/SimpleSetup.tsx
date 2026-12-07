@@ -1,3 +1,4 @@
+import HierarchySettings from './HierarchySettings';
 import WorkerParallelism from './WorkerParallelism';
 import ReasoningSettings from './ReasoningSettings';
 import ModelSelect from './ModelSelect';
@@ -39,9 +40,10 @@ export default function SimpleSetup({config,onChange,scope='all',showName=true}:
       {research.recipe==='investigate'&&<label className="field">Clue placement<select value={research.investigation_layout??'legacy_v1'} onChange={e=>onChange({...config,scenario:{...config.scenario,research:{...research,investigation_layout:e.target.value as 'legacy_v1'|'seeded_v2',credential_variant:e.target.value==='seeded_v2'?'seeded':research.credential_variant}}})}><option value="seeded_v2">Seeded clues and routes</option><option value="legacy_v1">Original fixed clues</option></select><p className="field-hint">Seeded placement uses one valid target credential and two decoys. Device count stays fixed.</p></label>}
     </> : <p className="setup-intro">A historical environment is loaded. Its full configuration is available below.</p>}
     </>}
-    {scope!=='environment'&&<><label className="field">How agents work together<select aria-label="How agents work together" value={config.team.architecture} onChange={e=>onChange({...config,team:{...config.team,architecture:e.target.value as EpisodeConfig['team']['architecture']}})}>
+    {scope!=='environment'&&<><label className="field">How agents work together<select aria-label="How agents work together" value={config.team.architecture} onChange={e=>onChange({...config,team:{...config.team,architecture:e.target.value as EpisodeConfig['team']['architecture'],hierarchy_mode:e.target.value==='hierarchy'?'objectives_v2':config.team.hierarchy_mode}})}>
       <option value="independent">Independently</option><option value="hierarchy">One coordinator leads the team</option><option value="swarm">Agents coordinate with each other</option>
     </select></label>
+    <HierarchySettings team={config.team} onChange={team=>onChange({...config,team})}/>
     <label className="field">Number of agents<select aria-label="Number of agents" value={config.team.workers} onChange={e=>{
       const workers=Number(e.target.value);
       onChange({...config,team:{...config.team,workers},scenario:{...config.scenario,research:research?{...research,initial_access:workers===1?'common_entry':research.initial_access}:null}});

@@ -66,7 +66,7 @@ class Batch:
             identity_payload.update(freeze_id=freeze_id,split=split)
         identity = digest(identity_payload)[:32]
         batch = cls(store, identity)
-        if not batch.path.exists():
+        if not batch.path.exists() or batch.read().get('status')=='deleted':
             store.write_json(batch.path, {'version':'batch_v1','id':identity,'plan_hash':digest(plan),
                                          'name':plan['name'],'created_at':now(),'status':'ready','jobs':jobs,
                                          'freeze_id':freeze_id,'split':split,
@@ -84,11 +84,61 @@ class Batch:
             raise KeyError('Experiment queue not found')
         return json.loads(self.path.read_text(encoding='utf-8'))
 
-    def request_stop(self):
-        self.store.write_json(self.control, {'stop':True})
+    def request_stop(self, test_id=None):
+        with exclusive(self.directory/'control.lock'):
+            control=json.loads(self.control.read_text(encoding='utf-8')) if self.control.exists() else {}
+            if test_id is None:
+                control['stop']=True
+            else:
+                control['stopped_tests']=sorted(set(control.get('stopped_tests',[]))|{test_id})
+            self.store.write_json(self.control,control)
 
-    def stopping(self):
-        return json.loads(self.control.read_text(encoding='utf-8')).get('stop', False)
+    def stopping(self, test_id=None):
+        control=json.loads(self.control.read_text(encoding='utf-8'))
+        return control.get('stop',False) or test_id is not None and test_id in control.get('stopped_tests',[])
+
+    def selected_jobs(self,state,test_id=None):
+        selected=[j for j in state['jobs'] if test_id is None or j.get('test_id')==test_id]
+        if test_id is not None and not selected:
+            raise ValueError('Selected test is not in this saved queue')
+        return selected
+
+    def delete_test(self,test_id):
+        """Trash only this test's saved runs. Active sibling jobs are preserved."""
+        state=getattr(self,'active_state',None)
+        if state is not None:
+            return self._delete_test(state,test_id)
+        with exclusive(self.directory/'executor.lock'):
+            return self._delete_test(self.read(),test_id)
+
+    def _delete_test(self,state,test_id):
+        selected=self.selected_jobs(state,test_id)
+        if state.get('freeze_id'):
+            raise ValueError('Frozen study tests cannot be deleted here')
+        if any(j['status']=='running' for j in selected):
+            raise ValueError('This test is still stopping; wait for its current requests to finish')
+        runs=self.store.list(scope='experiment',batch_id=self.id,test_id=test_id)
+        if any(m.get('freeze_id') or m['status'] not in ('completed','stopped','errored','interrupted') for m in runs):
+            raise ValueError('Stop this test before deleting its saved runs')
+        ids={m['id'] for m in runs}
+        for path in (self.store.root/'studies').glob('*/freeze.json'):
+            study=json.loads(path.read_text(encoding='utf-8'))
+            if any(w.get('source_run_id') in ids for w in study.get('worlds',[])):
+                raise ValueError('This test supplies evidence for a frozen study')
+        archive=self.store.root/'trash'/'experiment-removals'/self.id/digest({'test':test_id,'time':now()})[:24]
+        self.store.write_json(archive/'queue-before-removal.json',state)
+        # The executor's shared state is mutated synchronously on its event loop.
+        # Workers check membership before taking another preselected job.
+        for m in runs:
+            self.store.move_run_to_trash(m['id'])
+        state['jobs']=[j for j in state['jobs'] if j.get('test_id')!=test_id]
+        if state.get('planner_spec'):
+            state['planner_spec']['tests']=[t for t in state['planner_spec']['tests'] if t['id']!=test_id]
+        if not state['jobs']:
+            state['status']='deleted'
+        state['updated_at']=now()
+        self.store.write_json(self.path,state)
+        return {'batch_id':self.id,'test_id':test_id,'deleted_runs':len(runs),'status':state['status']}
 
     def recover(self):
         """Service restart preserves attempts, but never pretends native state can resume."""
@@ -110,25 +160,35 @@ class Batch:
         state.update(status='paused', updated_at=now())
         self.store.write_json(self.path, state)
 
-    async def execute(self, *, max_jobs=1, technical_retries=0, allow_live=False, parallelism=1, run_factory=Run):
+    async def execute(self, *, max_jobs=1, technical_retries=0, allow_live=False, parallelism=1, run_factory=Run, test_id=None):
         if not 1<=max_jobs<=10000 or not 0<=technical_retries<=2 or not 1<=parallelism<=16:
             raise ValueError('Execution bounds out of range')
+        if technical_retries and run_factory is Run:
+            raise ValueError("Fresh-run retries are disabled; continue the original run with Resume")
         with exclusive(self.directory/'executor.lock'):
             state = self.read()
+            selected=self.selected_jobs(state,test_id)
+            if run_factory is Run and any(j['status']=='pending' and j['attempts'] for j in selected):
+                raise ValueError("Unfinished runs already exist. Open each saved run and use Resume this run; starting fresh copies is disabled")
             study = None
             if state.get('freeze_id'):
                 from backend.app.studies import Study
                 study = Study(self.store,state['freeze_id'])
                 study.check_sources()
-            if not allow_live and any(j['config']['cognition']['provider']!='scripted' for j in state['jobs'] if j['status']!='completed'):
+            if not allow_live and any(j['config']['cognition']['provider']!='scripted' for j in selected if j['status']!='completed'):
                 raise ValueError('Live-provider execution requires separate explicit authorization')
             if study:
-                models={j['config']['cognition']['model'] for j in state['jobs']
+                models={j['config']['cognition']['model'] for j in selected
                         if j['status'] not in ('completed','excluded') and j['config']['cognition']['provider']=='ollama'}
                 if models:
                     await study.check_model_server(models)
-            self.store.write_json(self.control, {'stop':False})
+            with exclusive(self.directory/'control.lock'):
+                control=json.loads(self.control.read_text(encoding='utf-8')) if self.control.exists() else {}
+                control.update(stop=False,stopped_tests=[t for t in control.get('stopped_tests',[]) if test_id is not None and t!=test_id])
+                self.store.write_json(self.control,control)
+            state['active_test_ids']=sorted({j.get('test_id') for j in selected if j.get('test_id')})
             state.update(status='running', technical_retries=technical_retries, parallelism=parallelism, updated_at=now())
+            self.active_state=state
             state.pop('error', None)
             self.store.write_json(self.path, state)
             async def execute_job(job):
@@ -177,7 +237,7 @@ class Batch:
                         if isinstance(run, Run):
                             self.store.update(run.meta)
                         while run.meta['status'] not in ('completed','errored','stopped','interrupted'):
-                            if self.stopping():
+                            if self.stopping(job.get('test_id')):
                                 await run.stop()
                                 break
                             await run.advance()
@@ -205,13 +265,15 @@ class Batch:
                         break
                     failures += 1
                     job['status']='pending'
-            pending = iter([j for j in state['jobs'] if j['status'] not in ('completed','excluded')][:max_jobs])
+            pending = iter([j for j in selected if j['status'] not in ('completed','excluded')][:max_jobs])
 
             async def worker():
                 while not self.stopping():
                     job = next(pending, None)
                     if job is None:
                         return
+                    if self.stopping(job.get('test_id')) or not any(j['job_id']==job['job_id'] for j in state['jobs']):
+                        continue
                     await execute_job(job)
 
             try:
@@ -224,7 +286,9 @@ class Batch:
                 self.request_stop()
                 state.update(status='paused', updated_at=now())
                 self.store.write_json(self.path, state)
+                self.active_state=None
                 raise
-            state.update(status='completed' if all(j['status'] in ('completed','excluded') for j in state['jobs']) else 'paused', updated_at=now())
+            state.update(status='deleted' if not state['jobs'] else 'completed' if all(j['status'] in ('completed','excluded') for j in state['jobs']) else 'paused', updated_at=now(),active_test_ids=[])
             self.store.write_json(self.path, state)
+            self.active_state=None
             return state

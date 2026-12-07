@@ -675,3 +675,533 @@ environment or local experiment directory is published. The parent repository's
 pinned dependency revision is retained. Existing validation results are recorded
 in section 23. Publication does not establish live API quality, a scientific
 comparison outcome, or implementation of autonomous hierarchical subgoals.
+
+## 25. Research-informed hierarchy recommendation — 7 December 2026
+
+The user requested primary research and engineering guidance before selecting a
+hierarchy redesign. Sources consulted through the agent-reach/Exa search workflow:
+
+- Anthropic, Building effective agents (19 December 2024):
+  https://www.anthropic.com/research/building-effective-agents
+  Describes dynamically decomposing tasks and delegating subtasks to worker LLMs,
+  while recommending the simplest architecture that evaluation justifies.
+- Anthropic, How we built our multi-agent research system (13 June 2025):
+  https://www.anthropic.com/research/multi-agent-research-system
+  Reports a lead researcher with parallel subagents performing iterative searches.
+  Delegation specifies objectives, outputs, tools and boundaries to reduce overlap.
+- Microsoft Research, Magentic-One (5 November 2024), and associated paper:
+  https://www.microsoft.com/en-us/research/articles/magentic-one-a-generalist-multi-agent-system-for-solving-complex-tasks/
+  https://www.microsoft.com/en-us/research/wp-content/uploads/2024/11/MagenticOne.pdf
+  Separates planning from progress tracking and revises plans when progress stalls.
+  Its implementation is not a prescription for our simulator's parallel schedule.
+- LangChain official subagent documentation:
+  https://docs.langchain.com/oss/python/langchain/multi-agent/subagents
+  Explains centralized delegation, isolated worker context, parallel invocation,
+  and autonomous multi-step execution with concise results returned to a supervisor.
+  Its default stateless subagents do not fit our persistent native sessions directly.
+
+Recommendation (design inference, not a proven best architecture): one coordinator
+plus persistent autonomous workers pursuing bounded objectives. An assignment should
+specify objective, scope, observable completion conditions, limits, identity and
+lifecycle, instead of a fully specified next native action. Example: investigate a
+reported service host and return evidence about useful credentials or onward access.
+Workers select their own scans, probes, inspections and access attempts using private
+memory and delivered evidence, one action admission per worker per native tick under
+the existing schedule. An objective can span multiple ticks without granting extra
+actions or unrestricted access. Local retries may adapt within objective boundaries;
+blocked or exhausted objectives require a status report rather than indefinite waits.
+
+The leader allocates work, tracks delivered progress and revises objectives. Prefer
+calls on new relevant reports, completion, blockage or bounded review intervals over
+an unconditional leader call each tick. Reports should distinguish active, completed,
+blocked and expired work, with evidence references. Keep worker memory/session state
+when updating objectives; do not copy another system's context resets blindly.
+Communication still follows worker-to-leader-to-worker delivery, including configured
+delays. Neither level receives hidden roles, credential truth or global live progress.
+
+Replace exact-action equality enforcement for this new mode with objective identity,
+scope and lifecycle validation while retaining native ownership, evidence and resource
+checks. Boundary rules must not contain the winning route or dictate strategy. Explicit
+handoff/reassignment handles discoveries outside a worker's task scope. The coordinator
+does not execute native actions or grant sessions. A missing objective permits a request
+for work and waiting; busy native actions continue to completion.
+
+For the comparison, retain matching worker capabilities, observations, model settings,
+mission budgets and trial seeds; charge all leader calls to hierarchy's team budget.
+Define equivalent objective handling for scripted baselines without supplying hidden
+answers. Version the new architecture and its prompts, preserve old central-action
+results separately and validate with scripted/mocked tests before new paid trials.
+The current action-level hierarchy remains a legitimate centralized-execution design;
+the proposed objective hierarchy better matches the intended two-level autonomy study.
+No universal superiority or performance gain is established by these sources.
+
+This entry records research and a proposal only. No hierarchy implementation or API
+experiment was changed, and no new GitHub publication was performed in this turn.
+
+## 26. Objective hierarchy implementation — 7 December 2026
+
+Implemented the proposal in §25 on local branch codex/objective-hierarchy.
+The detailed contract and usage are in HIERARCHY_OBJECTIVES.md. Organization 2.0
+uses provider-independent typed goals and worker decisions. The leader sets scope,
+completion goal and limits; the worker chooses successive native actions. Its
+decisions no longer have to equal a coordinator-issued ActionProposal. The historical
+action_v1 mode remains selected when old configurations omit the new field.
+New research-profile defaults and selecting hierarchy use objectives_v2.
+
+Five observable goal types cover local investigation, access, pivot establishment,
+privileged access and subnet discovery. Workers retain private memory and sessions,
+and report active/completed/blocked states. The runner recognizes completion,
+expiration and exhaustion using only the worker's local information. Native busy
+actions continue normally; objective limits do not grant extra actions per tick.
+Absent or terminal objectives do not trigger repeated idle worker model calls.
+
+The coordinator sees only delivered reports and its own issued intentions. It reviews
+new relevant information/status changes or a bounded periodic interval. It can replace
+goals, but replacements take effect only upon delivery. Identical goals retain their
+original ID, clock and action allowance. Additional cited evidence can be relayed
+without restarting a goal. Original self-observed research citations remain forwardable
+in long-lived reports; no native session or cache is transferred by a message.
+
+The existing ownership, private-evidence, schema-correction, context retrieval,
+token accounting and concurrency checks remain in use. New output contracts work
+through the same OpenAI/Ollama cognition adapter. A nested-schema issue was found
+during review: the history-retrieval envelope must hoist worker schema definitions
+to the JSON document root so references to ActionProposal resolve. Fixed and covered
+by a reference-resolution test; no live API call was needed to expose it.
+
+Added a simple delegation-mode selector in New environment and experiment team
+settings, saved-configuration mode labels, and a replay table of worker objectives,
+status, deadline and action consumption. Replays/checkpoints preserve task state and
+review clocks. Delegated-objective metrics and CSV columns distinguish issued goals,
+worker-observed completion/blockage/expiry/exhaustion, and planning reviews from
+native mission completion and billed calls. Scope-filtered worker candidates reduce
+irrelevant action listings without removing mechanically allowed in-scope choices.
+
+The scripted leader maps delivered ranked options to bounded goals; scripted workers
+choose their own locally ranked steps within scope. It does not provide hidden route
+or credential answers. Swarm rules are unchanged. Objective hierarchy no longer uses
+the action-level leader's exact-access reservation gate: overlapping goals and actions
+are part of coordination behavior, subject to the shared native resource limits.
+This version difference must be disclosed rather than pooling historical outcomes.
+
+Verification performed without paid model requests:
+
+- Scripted four-worker hierarchy completed linear_control, investigate, combine and
+  recover fixtures. Checkpoint branches reproduced actions, views, messages and task
+  lifecycle after resume. These fixtures are software checks, not success-rate trials.
+- Mocked OpenAI Responses transport exercised structured decisions, parallel workers,
+  real usage accounting and archived-history envelopes. Workers selected multiple
+  different actions under one objective; coordinator calls skipped unchanged rounds.
+- Delayed native communication check: with two extra delay ticks, the first report
+  arrived at the leader at tick 4, its objective arrived at workers at tick 7, and no
+  worker acted on an undelivered objective in ticks 1–6.
+- Unit checks cover task identity, scope, aliases, local completion, deadlines,
+  exhaustion, no limit refresh on repeated goals/intel, received-only leader state,
+  periodic review, correction of out-of-scope outputs and schema reference resolution.
+- Offline suite: 205 passed. Focused mixed native/mock/regression selection: 22 passed,
+  plus the delayed-delivery test passed. Frontend build and six existing frontend
+  projection/planner tests passed. Final focused checks also cover the scoped-input
+  and coordinator replay additions.
+
+An intermediate regression run exposed two outdated test harnesses: one decoded packed
+model input as plain JSON, and one stored a local monkeypatched method directly on a
+checkpointed cognition instance. Corrected the mock decoder and patched the method on
+the class, retaining the tests' original assertions; both passed. An offline run raced
+a frontend rebuild that temporarily removed dist/assets; rerunning after the build
+completed passed all 205 checks. No production behavior was changed for that race.
+
+No autonomous-hierarchy model performance claim is made. Actual API strategy quality
+and costs still require new declared paired trials. No paid run or automatic GitHub
+push was performed for this implementation.
+
+Final focused rerun passed three native cases covering Investigate resume, mocked
+OpenAI transport and delayed delivery after the scoped-input/replay changes.
+Delegation selection is also available in advanced settings, with a bounded review
+interval control. The final frontend build passed. Restarted the idle backend and
+verified its capabilities advertise objectives_v2 with a five-tick review interval;
+the workbench returned HTTP 200 and served the final frontend bundle.
+
+## 27. Live objective completion mismatch — 7 December 2026
+
+Read-only diagnosis of run de3e298b3dc44f7cba8358c6d11f7ca9: ten completed
+ticks, stopped while deciding tick 11 with "Invalid worker decision after
+correction: Completion must be observed locally". No restart or paid model request
+was made during diagnosis. The historical run used the original clue layout.
+
+Red_3 received objective:Red_3:6 at tick 7. Its goal was investigate_host on
+10.0.74.254, with three non-wait steps and an issuance-based deadline of tick 14.
+The coordinator's instructions asked it to investigate the public application for
+leads or services and report findings. The worker scanned at tick 8, then completed
+a service_behavior probe at tick 10, receiving external_import_accepted. It marked
+the objective completed with Sleep, citing its real local probe evidence. The one
+correction repeated that completion claim.
+
+The implemented investigate_host completion predicate specifically requires a
+successful local InspectArtifacts on the target since delivery. A remote scan/probe
+does not satisfy that predicate, even though it fits the coordinator's natural-language
+instruction to investigate services. The generic correction said only that completion
+must be locally observed; it did not identify the missing inspection requirement.
+After two invalid decisions, existing InvalidDecision handling stopped the entire run.
+
+This is a task-contract/instruction ambiguity exposed by live model behavior, plus
+brittle whole-run failure on an invalid completion report. It was not an API transport
+failure or a token/context-limit rejection. Proposed correction: distinguish remote
+service assessment from local artifact inspection with explicit observable completion
+criteria in task inputs and specific validation feedback; handle unresolved completion
+as an objective-level issue without fabricating success or silently choosing a native
+action. No corrective implementation is claimed by this diagnosis entry.
+
+## 28. Completion contract and failure isolation correction — 7 December 2026
+
+Implemented organization version 2.1 after the user's authorization to fix §27 and
+related error cases. Remote assess_services and local inspect_artifacts now have
+separate, explicit observable completion rules. The original investigate_host name
+retains local-inspection semantics as a legacy alias so existing tasks/checkpoints
+are not silently reinterpreted as successful remote assessments.
+
+assess_services requires a successful target service scan since task delivery and
+a locally delivered, self-observed target probe result since delivery. A timeout can
+be an assessment finding, not proof of access. Peer probe evidence and older evidence
+do not satisfy that worker-local completion requirement. inspect_artifacts requires
+successful owned local inspection. The coordinator receives goal_definitions, and
+each worker receives its current completion_requirement plus remaining step/tick
+allowances. Prompts distinguish the two types. Validation feedback identifies the
+actual missing requirement, rather than merely saying completion is not observed.
+
+The existing one bounded correction remains charged and logged normally. If worker
+output is still invalid, the runner executes no model-selected native action, does
+not fabricate completion and does not substitute a scripted strategy. It reports
+that objective blocked with the exact validation_error for coordinator review, while
+allowing the other workers' decisions to finish. This covers persistent premature
+completion claims, malformed output, stale objective IDs, out-of-scope actions and
+non-Sleep terminal decisions. A new delivered task clears the previous task's error.
+
+If coordinator output remains invalid after correction, no new assignment is invented;
+existing goals remain active and a coordinator_protocol_error event is recorded.
+The next review receives the prior validation error to aid correction. Global token
+and tick budgets still bound unsuccessful attempts. Budget, transport, context and
+provider refusal failures are not disguised as successful or blocked decisions.
+
+Added explicit worker-objective and coordinator protocol-error metrics/CSV definitions.
+Blocked goals remain distinguishable from protocol faults and from mission success.
+Existing task expiry/exhaustion, no-limit-refresh and private-evidence checks remain.
+
+Reviewed compatibility with the saved §27 execution fingerprint
+5c9d77a1ac91b9a68750aaf0d58bbb7d0ec9daddc2c69e80c3191999bf18dac6:
+native serialized objects and task/state layout are unchanged; the added state fields
+are optional and recomputed. That exact fingerprint is allowlisted for resume. A branch
+records parent_organization_version=2.0 and current version 2.1. Historical goals retain
+their old semantics. This permits resuming the failed run's tick-10 checkpoint without
+replaying completed ticks; no paid run was resumed automatically.
+
+Verification without paid model calls: 212 offline tests passed. The focused objective
+suite passed 23 cases, including scripted completion of all four recipes, checkpoint
+determinism, mocked OpenAI accounting/concurrency, and invalid-output isolation.
+Additional native checks passed for remote assessment using actual scan/probe effects
+without target login, reviewed-format checkpoint restoration with zero provider calls,
+and worker/coordinator failures that leave the team running. Four focused recovery
+cases were rerun after the final feedback change. No model decision was replayed via a
+live provider and no API budget was increased.
+
+## 29. Comparison with draft PR #4 — 7 December 2026
+
+Read-only GitHub code review of PR #4 (Yazeedfaris/AbstractCyberSim,
+feature/hierarchy-v2-objectives, head 754ba77c52ac29a77d38e99eb53f3b5f1bd6f89c):
+https://github.com/EviLooo/AbstractCyberSim/pull/4
+
+Compared delegation.py, hierarchy_v2.py and runs.py changes against local 2.1.
+The PR has a more flexible delegation contract: free-text model-defined goals and
+completion criteria, worker-bound objective identities and explicit revisions,
+delivered cancellations, source-controller restrictions and subnet scope membership.
+Completion is an attributed worker claim awaiting coordinator review, explicitly
+not verified native mission success. Free-form criteria avoid the local finite-goal
+bottleneck, but claim-based completion is a different verification choice, not proof
+of correctness. This design advantage does not establish better mission outcomes.
+
+Local 2.1 is more operationally complete for the current workflow: native checkpoint
+resume, functioning scripted objective baseline, explicit local completion predicates,
+invalid-output isolation and visible objective progress. The PR deliberately blocks
+V2 checkpoint restore and leaves its scripted leader returning no objectives; its
+native witness/performance qualification is explicitly incomplete. Its worker decision
+path delegates to validated_decision without the new local per-objective InvalidDecision
+recovery wrapper. These differences matter for cost-saving resume and robust trials.
+
+Recommendation: retain the local runtime and consider porting the PR's free-form
+delegation and revision/cancellation ideas with explicit separation of completion
+claims from verified outcomes. Do not blindly merge overlapping alternative runtimes.
+No PR tests or model runs were executed, no files from the PR were installed, and no
+claim of comparative mission superiority is supported by this code inspection.
+
+## 30. Modular selectable hierarchy implementations — 7 December 2026
+
+At the user's request, integrated PR #4 as an additional implementation instead of
+replacing our hierarchy. The simple and advanced editors now offer Original exact
+actions (action_v1), Ours verified goals (objectives_v2, 2.1), and Yazeed/PR #4 flexible
+goals (pr4_v2, adaptation pr4-adapted-1.0). The same selector works in standalone
+environments and experiment team settings. Review/results screens, saved config,
+run metadata and CSV retain implementation identity even when team labels match.
+
+Pinned upstream source is head 754ba77c52ac29a77d38e99eb53f3b5f1bd6f89c. Copied
+its delegation contracts, organization logic and separate prompts. Its provider
+subclass was not installed: a controller adapter and central hierarchy factory use
+the current shared cognition transport, budget reservations/accounting, context
+retrieval, validation correction and worker concurrency. Runtime lifecycle hooks
+delegate to each controller rather than copying an alternative Run implementation.
+HIERARCHY_IMPLEMENTATIONS.md records boundaries, adaptations and comparison usage.
+
+PR mode preserves arbitrary model-written goals and completion criteria, explicit
+worker-bound revisions, cancellation on delivery, source-controller restrictions,
+subnet target scopes and attributed completion claims. Claims are recorded as
+completion_claimed and remain separate from verified delegated completion and native
+mission success. Original source/private/citation checks remain; verified accepted
+peer citations use the PR's own visible-evidence definition. No typed-goal success
+predicate is applied to free-form model criteria.
+
+Adaptations are explicit: common authenticated checkpoint/RNG resume instead of the
+draft's unqualified-restore block; shared protocol-error isolation; experiment-planner
+availability under existing feasibility/scientific gates; and an unqualified diagnostic
+programmed planner, since the draft's programmed leader returned no objectives.
+The diagnostic planner uses only delivered ranked reports and the local worker's
+observations. It is not claimed to be the author's qualified baseline or real-model
+behavior. Already pending native actions still finish across goal changes/cancellation.
+
+Checkpoints serialize PR ownership, revisions, cancellations, progress/claims, review
+signatures, error latches and diagnostic state. Scripted and mocked-API branches
+reproduce saved actions, observations, messages, coordinator data and worker states.
+Reviewed the prior local 2.1 snapshot fingerprint
+59b4f6eed0eef37b5da9257a717b1baa05956bea376c161713777fea3e48da6a and allowlisted
+it: serialized native/our-controller layouts are unchanged. Existing reviewed 2.0
+compatibility remains. Historical implementation labels are populated from config
+without rewriting outcomes, token totals or tick histories.
+
+Validation: native scripted PR diagnostics completed Investigate, Combine and Recover;
+paired modes produced the same native world identity. Mocked OpenAI transport verified
+parallel calls, actual-usage settlement, nested schema references, delivered cancellation,
+claim/mission separation and checkpoint replay. Malformed leader/worker outputs used
+the common recovery path without aborting healthy peers. Unit checks cover subnet and
+source boundaries, identities/revisions, stale commands, cancellation and separate
+planner grouping across all three modes. Six existing frontend tests and the production
+build passed. A mixed native/mock regression selection passed 19 cases; additional
+recovery and reviewed-checkpoint cases passed separately. Offline selection passed
+217 tests before the added historical-label test; final verification follows below.
+
+No paid API call, real-model comparative trial, PR merge or GitHub push was performed.
+This integration enables the user's planned comparison; it establishes no superiority
+of either implementation and does not automatically qualify scientific evaluation.
+
+Final verification: 218 offline tests passed, and seven focused native/mock cases
+passed after the final wiring changes. Six frontend tests and the production build
+passed. Restarted the idle service and verified HTTP 200, the final frontend bundle,
+and successful PR-mode config validation. Startup recovered the prior user run's
+objectives_v2 label from its saved config without changing its completed tick-31
+outcome. No experiment was started automatically.
+
+## 31. User-requested immediate stop and deletion — 7 December 2026
+
+The user reported unrecognized running experiment attempts c1e946ddd4b04660b5b06dbcd0ff8fdb
+and a7d71c8c9c074e97b9e928c1c76ff311 and explicitly requested stopping/deleting them.
+Requested stop on their parent queue 56dacbac4bc94600f7dc05643d2e596c first. These
+engines belonged to the batch process, not the service's live RunManager, so direct
+run-control endpoints correctly refused control. Confirmed the queue became paused,
+both attempts and run metadata were stopped, and the executor lock was available.
+
+Removed the two selected jobs and their single test from that queue/planner, moved
+their run directories to local trash and removed their index entries. Archived the
+pre-removal queue locally for recovery. Four unrelated jobs were preserved. Verified
+both requested IDs absent from the run index and the parent stop flag remained true.
+
+The service access log records a prior successful local-client POST to that queue's
+execute endpoint. This establishes a start request, but does not identify who or
+what triggered it. No claim of user initiation or automatic startup is justified
+from that log alone. No model calls were initiated during stop/deletion/diagnosis.
+
+## 32. Isolated test controls and saved-test deletion — 7 December 2026
+
+The user correctly identified a product mismatch: sidebar selection changed only
+the editor, while Run experiment submitted all tests and counted their combined
+runs. Stop operated on that whole queue. Remove test was a hidden draft edit,
+disabled for the last test, and did not delete saved runs.
+
+The main planner now submits, validates and saves only the selected test. Its count,
+token budget, progress, results and history are scoped to that test. New starts use
+separate per-test queues, with explicit test_id on execute/stop. Backend execution
+also filters jobs and live-provider authorization by test ID, and rejects unscoped
+planner starts from old browser bundles. Legacy whole-queue CLI/spec execution remains
+explicitly available outside the selected-test page. Loading/refreshing uses GETs
+only and never starts model work.
+
+Added test-scoped stop flags for legacy shared queues; stopping A leaves B untouched.
+Saved-test deletion is visible and can stop the selected test, wait for its current
+tick to settle, remove its jobs/planner entry and trash its run artifacts/index rows.
+Active sibling executor state is updated on the same event loop, preventing later
+queue writes from resurrecting deleted jobs. Frozen-study/evidence protections remain.
+The last test can be deleted; the empty queue is hidden and a fresh unsaved editor is
+shown. Other tests and their histories remain. Queue backups and deleted run files
+stay in local trash. Changes are not applied retroactively to billing or outcomes.
+
+Stopped queued attempts are labeled awaiting explicit restart, not simply Waiting.
+The start control explains that unfinished batch jobs create new attempts; checkpoint
+resume remains a separate run-view operation. Reviewed and retained checkpoint
+compatibility for c4126d393211bceba8da805ebcee231aee6007f57569f32719f9c51a90e10402,
+the user's stopped comparison attempts: these changes affect queue/UI control, not
+serialized native/controller state.
+
+Validation: 223 offline tests passed. New scheduling tests prove selected-only execution
+even with an unrelated live-provider test, independent stop, deletion while a sibling
+executes, preservation of sibling queue updates, scoped API protection and deletion of
+the last saved test. Frontend test reproduces the reported total: a ten-run workspace
+resolves to only two runs for the selected test. All seven frontend checks and the
+production build passed. No paid model calls or automatic experiment restarts occurred.
+
+## 33. Credit-aware repetition planning — 7 December 2026
+
+Read saved model response usage and current official OpenAI pricing to advise on
+two-worker and four-worker hierarchy-versus-swarm tests. Model requested/returned
+was gpt-6-luna, low reasoning, default service tier. Reference:
+https://developers.openai.com/api/docs/pricing
+Short-context rates per million tokens: input $0.10, cached input $0.01,
+30-minute cache writes $0.125, 12-hour writes $0.25, output $0.50. Reasoning tokens
+are already included in output. Per-request long-context thresholds must be applied
+per request, not to the sum of tokens across the run.
+
+Calculated estimates from actual response receipts, not billing-dashboard charges:
+- Fresh four-worker local hierarchy 94722eb92c9e426fae125103c9f1fbaf: success at
+  tick 31, 1,201,644 input / 29,726 output tokens, including 226,040 cached and
+  975,307 cache-write tokens; estimated $0.13907.
+- Historical four-worker swarm 3ea569b41e67405587bf9ea7290b5167: success at tick 21,
+  1,042,150 input / 14,551 output, estimated $0.12538. Its files remain in local
+  trash; this is a cost reference under older conditions, not a new paired trial.
+- Historical stopped swarm a7d71c8c9c074e97b9e928c1c76ff311 had already cost about
+  $0.16840 at tick 25; it was not a completed mission and is not a full-run cost.
+- PR hierarchy 899b01903a5f4f938e775d6d6e87c4ac: unsuccessful at tick 92,
+  estimated $0.47741. Excluded from pricing our chosen hierarchy's typical run.
+
+No completed two-worker OpenAI team run was available in this saved evidence.
+Do not assume halving workers halves tokens: path length and coordinator overhead
+can change. Conditional planning estimate: $0.15–$0.25 per two-worker matched pair,
+$0.25–$0.35 per four-worker matched pair under similar trajectories. Three repetitions
+per structure at each worker count would mean six runs per test, twelve total, with
+an indicative $1.20–$1.80 total. These ranges are extrapolations, not a guaranteed cap;
+long failed trajectories can cost more. Check remaining balance after the two-worker
+test before starting the four-worker test; do not run both tests concurrently.
+
+The last user-reported balance was $2.45; the assistant cannot read the live billing
+balance. The recommendation is conditional on that still being available and does
+not deduct past trials twice. Three seeds per cell is an exploratory sample, not the
+original report's 50-plus-trial methodology or a conclusive superiority claim.
+No runs were launched, repetition settings changed, or API credits spent to calculate
+these estimates.
+
+
+## 34. Tick timing and USD cost displays (2026-12-07)
+
+New runs record per-tick monotonic processing seconds and cumulative execution time.
+Includes model waits, native work and failed steps; excludes initialization, user
+pauses, pacing between ticks and checkpoint serialization. Replay shows each tick's
+saved duration. Test time averages use finished runs only. No timing enters prompts.
+
+Actual API usage is priced per actor, including Coordinator, retries, repairs and
+invalid answers. Standard GPT-6 Luna USD rates per million: input .10, cached .01,
+30m writes .125, 12h writes .25, output .50. Above 272K input tokens per request,
+input/cache rates double and output rises 1.5x. Source:
+https://developers.openai.com/api/docs/pricing . Rate version: openai-standard-2026-12-07.
+Reasoning tokens are already counted as output. Missing usage, unknown model rates,
+unsupported tiers and malformed cache buckets yield unknown, not zero. These are
+usage-based USD estimates; invoices and the live credit balance are not accessible.
+Scripted agents cost zero. Historical runs are left unchanged and display --.
+
+Run UI shows tick duration, total execution time, total cost and cost by agent.
+Tests show average execution seconds, summed costs by team and an overall sum,
+including failed/stopped attempts. Any unpriced attempt makes its total unknown.
+CSV/JSON include the measurements. Resumed new runs preserve inherited expenditures
+and active time; legacy resumes keep these fields unavailable. The pre-change
+execution fingerprint is reviewed and accepted: no native/organization behavior changed.
+Validation uses scripted native runs and mocked HTTP, never paid model calls.
+
+Validation outcome: 41 native/checkpoint/integration tests passed; 39 focused accounting, timing, concurrency and queue-control tests passed (overlapping coverage); 22 frontend checks passed; production build passed. Restarted idle backend and verified HTTP 200, current UI bundle, and null historical timing/cost values via saved-results API. No paid API calls or user experiments launched.
+
+## 35. Windows checkpoint configuration mismatch (2026-12-07)
+
+The billing-interrupted runs could not resume because RunManager read UTF-8 config.json with the Windows cp1252 default. Middle-dot separators in the generated run name became different characters, so strict config equality correctly rejected the misdecoded configuration. Fixed explicit UTF-8 reads for configuration and checkpoint JSON; kept signature, configuration and engine compatibility checks. Added a Windows-default-encoding regression using a Unicode run name; targeted checkpoint tests passed (3). Authenticated real checkpoints are validated in temporary storage with HTTP blocked; original runs remain unchanged. Accepted the reviewed pre-fix execution fingerprint because only JSON decoding changed, without changing stored state or decisions. No paid API calls.
+
+
+## 36. One continuation path and test-linked resume (2026-12-07)
+
+User rejected branch-producing resume and requested duplicate cleanup. Audited the
+three billing-interrupted four-worker test families. No duplicate remained running.
+Consolidated four resumed copies into their original test run IDs, preserving the
+hierarchy success at tick 38, swarm repeat 1 at tick 50 and swarm repeat 2 at tick 53.
+Archived four duplicate entries plus two failed restore artifacts. Before mutation,
+backed up complete original run evidence and queue JSON under
+artifacts/trash/resume-consolidation/20261207T103131Z. Merged only incremental provider
+logs and copied new native checkpoints, re-signing canonical identity manifests;
+incurred usage is retained once. Older unrelated research runs were untouched.
+
+Resume now restores latest checkpoint in place, keeps test/job/attempt ownership,
+and is idempotent under repeated/concurrent clicks. It creates no new indexed run.
+Finished missions and earlier replay ticks cannot be restarted through Resume.
+A superseded attempt cannot resume. Queue state/metrics follow the original run
+through pause, continuation, errors and completion. The UI updates the existing run
+instead of adding a branch; old duplicated links resolve to their canonical IDs.
+Test queue restart of pending native attempts is blocked to avoid a second entrance
+that starts fresh copies; the user must continue their saved original run.
+
+The two swarm runs remain at their existing four-million-token cap. No budget was
+raised, paid calls launched or finished experiment restarted. Deterministic
+checkpoint-fork comparisons use an explicit test-only helper, not a user-facing API.
+
+Validation: 47 focused tests passed; 27 checkpoint/in-place/queue checks passed in an overlapping suite; 22 frontend checks and production build passed. Final guard and deletion checks passed (8). Verified all three canonical checkpoint HMACs and exact agreement between run and test-row metrics. No active runs remain. Original-run snapshots, duplicate evidence and failed restores are archived reversibly. No paid calls were made.
+
+
+## 37. Remove the disabled-Resume dead end at a token cap (2026-12-07)
+
+User correctly reported that the previous safeguard left both swarm runs with a
+disabled Resume button and no continuation path. Resume is now available on a
+budget-limited run. It opens an explicit total-token allowance form, proposing an
+additional million within the existing ten-million configuration bound. The user
+must apply the new allowance, then press Run separately; neither opening the form
+nor applying it makes model calls. No existing run allowance was changed by this fix.
+
+The shared cognition adapter enforces the effective allowance. Original config.json,
+config hash, mission state and checkpoint compatibility checks remain unchanged;
+effective allowance and a timestamped extension history are persisted separately.
+Future checkpoints/resumes preserve the effective cap and original incurred usage.
+The same run/test attempt continues, with no new branch. Test results identify
+extended-budget runs so they are not silently presented as equal-budget comparisons.
+Validation uses scripted runs and mocked HTTP only, including persistence across a
+second checkpoint continuation and no extra rows on repeated Resume.
+
+Validation outcome: 43 scripted/native/mock accounting, continuation, concurrency and pricing checks passed; production UI build passed. No existing allowance was increased, no experiment was resumed or started, and no paid API calls were made.
+
+
+## 38. Live status and complete accounting after stop/resume (2026-12-07)
+
+User reported stale Finished/error rows until reload and blank resumed-run costs.
+Root causes: planner polling was conditional on its cached running flag, Results
+was a one-shot snapshot, and a known pre-generation HTTP 429 quota rejection was
+recorded as unknown usage/cost. That unknown persisted across checkpoint accounting,
+excluding the run from token averages and making the entire test cost unknown.
+
+Both saved views now refresh regardless of cached terminal state and immediately
+on focus/visibility, cancel stale selection responses and keep selectors usable
+for read-only navigation. Run frame refresh also observes status changes. Paused,
+interrupted and token-limit labels agree with run history rather than showing a
+misleading Finished link. Original test attempt end timestamps clear on continuation
+and excluded setup checks retain their excluded state.
+
+The shared adapter recognizes authenticated HTTP 429 quota/rate-limit error receipts
+that rejected generation and records zero token usage and zero USD for that request.
+Timeouts and ambiguous failures remain unknown. Complete historical receipt sets
+reconcile tracked run/agent costs and usage once, preserving previous counters in
+accounting_adjustments. Raw receipts and environment state remain unchanged. Incomplete
+or inherited-only receipt histories are not treated as complete. Same-run restoration
+reconciles full receipts before inheriting accounting, avoiding stale unknown counts
+from earlier snapshots. No token cap or mission outcome is changed.
+
+Time metrics survive interruption/recovery and subsequent resumes. Unknown USD totals
+show their known subtotal with ≥ instead of hiding all prior expenditure. CSV exports
+separate full cost, known subtotal and unknown-call counts. Historical runs without
+tracking are still not fabricated. Partial totals are explicitly not invoices.
+Validation uses scripted native engines and mocked API errors only; no paid calls.
+
+Verification: 46 backend accounting/resume/concurrency checks passed; 25 frontend checks passed; a targeted native recovery check confirmed cumulative seconds survive interruption. Production build and restarted service passed. Verified live saved swarm costs now resolve to USD estimates 0.55535515 and 1.059209935; four-worker test total 1.97562136, with three usable token-usage samples per structure. Tick counts, mission outcomes and effective allowances were unchanged. No active experiment was interrupted and no paid model calls were made.

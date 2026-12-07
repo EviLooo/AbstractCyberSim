@@ -1,3 +1,4 @@
+import HierarchySettings from './HierarchySettings';
 import WorkerParallelism from './WorkerParallelism';
 import ReasoningSettings from './ReasoningSettings';
 import ModelSelect from './ModelSelect';
@@ -42,6 +43,7 @@ export default function EpisodeSettings({config,onChange,profiles=[],episodeSche
     <label className="field">Architecture<select value={config.team.architecture} onChange={e => update('team', 'architecture', e.target.value)}><option value="hierarchy">Hierarchy Â· coordinator + workers</option><option value="swarm">Swarm Â· peer claims</option><option value="independent">Independent Â· no messages</option></select></label>
     {!config.scenario.research && <NumberField bounds={numericBounds('TeamConfig','workers')} label="Agents" value={config.team.workers} min={1} max={8} onChange={n => update('team', 'workers', n)}/>}
     {config.scenario.research && <label className="field">Agents<select value={config.team.workers} onChange={e=>setConfig(c=>c?{...c,team:{...c.team,workers:Number(e.target.value)},scenario:{...c.scenario,research:c.scenario.research?{...c.scenario.research,initial_access:Number(e.target.value)===1?'common_entry':c.scenario.research.initial_access}:null}}:c)}>{[1,2,4].map(n=><option key={n} value={n}>{n}</option>)}</select></label>}
+    <HierarchySettings advanced team={config.team} onChange={team=>setConfig(c=>c?{...c,team}:c)}/>
     <p className="field-hint">{config.team.workers} agents act on computers{config.team.architecture === 'hierarchy' ? ' plus one coordinator that assigns tasks' : ''}</p>
     <NumberField bounds={numericBounds('TeamConfig','claim_ttl')} label="Keep a task reservation for (steps)" value={config.team.claim_ttl} min={1} max={50} onChange={n=>update('team','claim_ttl',n)}/>
     <label className="field">Actions allowed at once<select value={config.schedule.mode} onChange={e => update('schedule', 'mode', e.target.value)}><option value="per_worker">One running action per agent</option><option value="team_cap_one">One running action for the whole team</option></select></label>

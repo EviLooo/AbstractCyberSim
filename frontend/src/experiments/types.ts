@@ -6,10 +6,10 @@ export type Organization = {
 };
 export type PlannedTest = {id:string;name:string;environment:EpisodeConfig;organizations:Organization[];repetitions:number;random_seed:number};
 export type Plan = {schema_version:'planner_v1';name:string;tests:PlannedTest[];parallelism:number};
-export type Attempt = {id:string;run_id:string;status:string;error?:string;reason?:string};
-export type Queue = {id:string;name:string;status:string;error?:string;planner_spec:Plan;jobs:{job_id:string;test_name:string;organization_name:string;replicate:number;status:string;attempts:Attempt[]}[]};
+export type Attempt = {metrics?:{cost_usd?:number|null;cost_usd_known?:number;execution_seconds?:number};id:string;run_id:string;status:string;error?:string;reason?:string};
+export type Queue = {active_test_ids?:string[];id:string;name:string;status:string;error?:string;planner_spec:Plan;jobs:{test_id:string;job_id:string;test_name:string;organization_name:string;replicate:number;status:string;attempts:Attempt[]}[]};
 export type Benchmark = {id:string;label:string;unit:string;direction:string;description:string};
-export type Results = {benchmarks:Benchmark[];note:string;groups:{test_id:string;test_name:string;organization_id:string;organization_name:string;planned:number;completed:number;failed:number;excluded:number;censored:number;values:Record<string,number|null>;samples:Record<string,number>}[]};
+export type Results = {cost_usd_known_total?:number|null;cost_usd_total?:number|null;benchmarks:Benchmark[];note:string;groups:{cost_usd_known_total?:number|null;cost_usd_total?:number|null;cost_attempts_recorded?:number;cost_attempts_total?:number;hierarchy_mode?:string|null;test_id:string;test_name:string;organization_id:string;organization_name:string;planned:number;completed:number;failed:number;excluded:number;censored:number;values:Record<string,number|null>;samples:Record<string,number>}[]};
 
 export function organization(config:EpisodeConfig,architecture:EpisodeConfig['team']['architecture']):Organization {
   return {id:crypto.randomUUID(),name:{hierarchy:'Centralized hierarchy',swarm:'Decentralized swarm',independent:'Independent agents'}[architecture],
