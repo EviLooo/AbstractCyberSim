@@ -5,6 +5,7 @@ type Props = {
   view:string; workers:string[]; loadedTick:number|null; latestTick:number; requestedTick:number|null;
   pending:boolean; error:string|null; selectedLabel:string|null; hasSelection:boolean; notice:string|null;
   onScopeChange:(view:string)=>void; onClear:()=>void; onDismissNotice:()=>void;
+  compact?:boolean;
 };
 const scopeLabel = (scope:string) => scope === 'truth' ? 'Researcher truth'
   : scope === 'unavailable' ? 'Unavailable private view' : `${agentName(scope)} · private knowledge`;
@@ -22,7 +23,8 @@ export default function ContextBar(props:Props) {
       </label>
       <p className="context-boundary">{view === 'truth' ? 'Privileged simulator state · workers cannot see this' : 'Only this worker’s observations and received records'}</p>
       <div className="context-state" role="status" aria-live="polite" aria-atomic="true">
-        <strong>{loadedTick === null ? 'No saved frame loaded' : `Viewing step ${loadedTick} of ${latestTick}${requestedTick === null ? '' : ' · Replay'}`}</strong>
+        <strong className={props.compact&&loadedTick!==null?'sr-only':undefined}>{loadedTick === null ? 'No saved frame loaded' : `Viewing step ${loadedTick} of ${latestTick}${requestedTick === null ? '' : ' · Replay'}`}</strong>
+        {props.compact&&loadedTick!==null&&<strong>{requestedTick===null?'Latest saved frame':'Saved replay'}</strong>}
         {loadedTick !== null && loadedTick !== latestTick && <span>Latest run step {latestTick}</span>}
         {(pending || error) && <span>{pending ? `Loading ${requestedTick === null ? 'latest saved frame' : `requested step ${requestedTick}`}…` : 'Saved frame unavailable'}</span>}
       </div>

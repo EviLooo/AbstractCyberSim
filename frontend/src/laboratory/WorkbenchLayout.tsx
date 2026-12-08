@@ -5,7 +5,8 @@ export default function WorkbenchLayout({graph, inspector, investigation, story}
   graph: ReactNode; inspector: ReactNode; investigation: ReactNode; story?: ReactNode;
 }) {
   return <div className="lab-layout workbench-layout">
-    <div className="workbench-map">{story}{graph}</div>
+    {story&&<aside className="workbench-agents" aria-label="Agents and recorded goals">{story}</aside>}
+    <div className="workbench-map">{graph}</div>
     <div className="workbench-casefile">{inspector}{investigation}</div>
   </div>;
 }

@@ -4,10 +4,14 @@ import cytoscape from 'cytoscape';
 import type { Frame, Run } from './types';
 import { projectNetwork, projectTeam, projectLinkCount } from './projection';
 
-export default function Network({ frame, run, view, mode, selected = null, onSelect }: { frame: Frame; run: Run; view: string; mode: 'network' | 'team'; selected?: string | null; onSelect: (id: string | null) => void }) {
+type ScreenLabel={id:string;label:string;x:number;y:number;width:number;nodeSize:number;kind:'host'|'zone'|'edge'};
+export default function Network({ frame, run, view, mode, selected = null, actionTarget=null,onSelect }: { frame: Frame; run: Run; view: string; mode: 'network' | 'team'; selected?: string | null; actionTarget?:string|null;onSelect: (id: string | null) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const cy = useRef<cytoscape.Core | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [labelState,setLabels]=useState<{frame:Frame;view:string;mode:string;runId:string;labels:ScreenLabel[]}|null>(null);
+  const labelsReady=labelState?.frame===frame&&labelState.view===view&&labelState.mode===mode&&labelState.runId===run.id;
+  const labels=labelsReady?labelState.labels:[];
   const projection = useMemo(() => projectNetwork(frame, view), [frame, view]);
   const actors = Object.keys(frame.private_views).sort();
   const hierarchy = run.architecture === 'hierarchy';
@@ -31,15 +35,15 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
     let elements: cytoscape.ElementDefinition[] = [];
     if (mode === 'network') {
       const zones = projection.zones;
-      const columns = zones.length > 4 ? 3 : zones.length;
-      const zoneHeight = Math.max(320,...zones.map(zone=>Math.ceil(hosts.filter(h=>h.subnet===zone.id && !h.router).length / 2)*100 + 90));
+      const columns = zones.length >=3 && zones.length<=4 ? 2 : zones.length>4?3:Math.max(1,zones.length);
+      const zoneHeight = Math.max(320,...zones.map(zone=>Math.ceil(hosts.filter(h=>h.subnet===zone.id && !h.router).length / 2)*150 + 130));
       elements = zones.map(s => ({ data: { id: 'zone-' + s.id, label:s.label }, classes: 'zone', selectable: false }));
       for (const host of hosts) {
         const zoneIndex = zones.findIndex(s => s.id === host.subnet);
         const peers = hosts.filter(h => h.subnet === host.subnet && !h.router);
         const index = peers.findIndex(h => h.id === host.id);
         const origin = {x:(zoneIndex % columns)*420,y:Math.floor(zoneIndex / columns)*zoneHeight};
-        const position = savedPositions.get(host.id) || (host.router ? { x: origin.x + 90, y: origin.y + zoneHeight - 55 } : { x: origin.x + (index % 2) * 180, y: origin.y + 35 + Math.floor(index / 2) * 100 });
+        const position = savedPositions.get(host.id) || (host.router ? { x: origin.x + 90, y: origin.y + zoneHeight - 55 } : { x: origin.x + (index % 2) * 180, y: origin.y + 35 + Math.floor(index / 2) * 150 });
         elements.push({ data: { id: host.id, label: host.target ? host.label + '\n[target]' : host.label, parent: 'zone-' + host.subnet, color:host.color, target:host.target ? 'TARGET' : '' }, position, classes: host.router ? 'router' : '' });
       }
       const ids = new Set(hosts.map(h => h.id));
@@ -63,6 +67,8 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
       ,{selector:'edge.observed-probe',style:{'target-arrow-shape':'triangle','target-arrow-color':'#476c91','line-color':'#476c91'}}
       ,{selector:'edge.reported-probe',style:{'line-style':'dashed'}}
       ,{selector:'edge.failed-probe',style:{'line-color':'#a74327','target-arrow-color':'#a74327'}}
+      // Labels are a screen-space layer: zoom never shrinks their text below 12px.
+      ,{selector:'node, edge',style:{'text-opacity':0}}
     ], layout: camera ? {name:'preset',padding:25} : mode === 'team' ? { name: 'circle', radius: Math.max(120, actors.length * 32), avoidOverlap: true, padding: 50 } : { name: 'preset', padding: 25 }, minZoom: 0.05, maxZoom: 3 });
     let fitted=camera?.fitted??false;
     if (camera) { instance.zoom(camera.zoom); instance.pan(camera.pan); }
@@ -72,6 +78,23 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
     instance.on('zoom',()=>setZoom(instance.zoom()));
     setZoom(instance.zoom());
     cy.current = instance;
+    let alive=true;
+    const updateLabels=()=>{
+      if(!alive||instance.destroyed())return;
+      const next:ScreenLabel[]=[];
+      instance.nodes().forEach(node=>{
+        const point=node.renderedPosition(),parent=node.hasClass('zone');
+        const box=node.renderedBoundingBox({includeLabels:false,includeOverlays:false});
+        if(!Number.isFinite(point.x)||!Number.isFinite(point.y))return;
+        next.push({id:node.id(),label:String(node.data('label')??''),x:parent?box.x1+box.w/2:point.x,y:parent?box.y1-22:point.y,width:parent?Math.max(75,Math.min(180,box.w)):120,nodeSize:node.renderedHeight(),kind:parent?'zone':'host'});
+      });
+      const hosts=next.filter(label=>label.kind==='host');
+      for(const label of hosts){const near=hosts.filter(other=>other!==label&&Math.abs(other.y-label.y)<16).map(other=>Math.abs(other.x-label.x));if(near.length)label.width=Math.max(48,Math.min(120,Math.min(...near)-10));}
+      instance.edges().forEach(edge=>{const text=String(edge.data('label')??'');if(!text)return;const a=edge.source().renderedPosition(),b=edge.target().renderedPosition(),length=Math.hypot(b.x-a.x,b.y-a.y)||1;const point={x:(a.x+b.x)/2-(b.y-a.y)/length*12,y:(a.y+b.y)/2+(b.x-a.x)/length*12};if(Number.isFinite(point.x)&&Number.isFinite(point.y))next.push({id:edge.id(),label:text,x:point.x,y:point.y,width:180,nodeSize:0,kind:'edge'});});
+      setLabels({frame,view,mode,runId:run.id,labels:next});
+    };
+    instance.on('pan zoom position select unselect',updateLabels);
+    updateLabels();
     previousKey.current = layoutKey;
     // A new canvas can be created while its frame wrapper is still hidden.
     // Fit once only after real layout dimensions exist; later resizes preserve camera.
@@ -84,6 +107,7 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
         if(instance.zoom()>1.2){instance.zoom(1.2);instance.center();}
         fitted=true;setZoom(instance.zoom());
       }
+      updateLabels();
     };
     const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(resize);
     const userCamera=()=>{fitted=true;};
@@ -93,6 +117,7 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
     const layoutFrame=requestAnimationFrame(resize);
     observer?.observe(container.current);
     return () => {
+      alive=false;
       observer?.disconnect();cancelAnimationFrame(layoutFrame);
       container.current?.removeEventListener('wheel',userCamera);
       container.current?.removeEventListener('pointerdown',userCamera);
@@ -134,6 +159,12 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
       <button type="button" className="secondary" disabled={selectedIndex < 0} onClick={() => onSelect(null)}>Clear selection</button>
     </div>
     <div className="graph-selection" role="status">{selectedIndex >= 0 ? `Selected: ${choices[selectedIndex].label} · details in Inspector` : 'Choose a node in the graph or the list to inspect it.'}</div>
-    <div className="graph-stage"><div className="graph" ref={container} aria-label={mode === 'network' ? 'CybORG network graph' : 'Agent communication graph'}/>{!choices.length && <p className="graph-empty">No nodes are available in this view at this tick.</p>}</div>
+    <div className="graph-stage"><div className="graph" style={{visibility:labelsReady?'visible':'hidden'}} ref={container} aria-label={mode === 'network' ? 'CybORG network graph' : 'Agent communication graph'}/>
+      <div className="r4-map-labels">{labels.map(label=>label.kind==='host'?<span key={label.id}>
+        {mode==='network'&&actionTarget===label.id&&<span className="r4-target-ring" aria-label="Recorded action target; access state unchanged" style={{left:label.x,top:label.y,width:label.nodeSize+18,height:label.nodeSize+18}}/>}
+        <button type="button" className="r4-map-label" aria-label={`Inspect ${label.label.replaceAll('\n',' · ')}`} title={label.label.replaceAll('\n',' · ')} onClick={()=>onSelect(label.id)} style={{left:label.x,top:label.y+label.nodeSize/2+5,maxWidth:label.width}}><span>{label.label.split('\n')[0]}</span>{selected===label.id&&label.label.includes('\n')&&<small>{label.label.split('\n').slice(1).join(' · ')}</small>}</button>
+      </span>:<span key={label.id} className={'r4-map-annotation '+label.kind} style={{left:label.x,top:label.y,maxWidth:label.width}} title={label.label}>{label.label}</span>)}</div>
+      {!choices.length && <p className="graph-empty">No nodes are available in this view at this tick.</p>}</div>
+    {actionTarget&&mode==='network'&&projection.hosts.some(h=>h.id===actionTarget)&&<p className="r4-target-note">Dashed ring: recorded proposal target · access state unchanged.</p>}
   </>;
 }
