@@ -1,7 +1,7 @@
 import {agentName} from './language';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState,useLayoutEffect,type ReactNode } from 'react';
 import {useRecordNavigation,useNavigationFocus} from './InvestigationNavigation';
-import type { Frame } from './types';
+import type { Frame,Action } from './types';
 import { projectDecisions } from './decisionProjection';
 import { projectBeliefs } from './beliefProjection';
 import DecisionEvidence from './DecisionEvidence';
@@ -43,37 +43,41 @@ function EvidenceSections({frame,view,prefix}:{frame:Frame;view:string;prefix:st
   </div>;
 }
 
-export default function InvestigationPanel({frame,view,runId,pending=false}:{frame:Frame|null;view:string;runId:string;pending?:boolean}) {
+export default function InvestigationPanel({frame,view,runId,pending=false,inspector,selection=null,inspectorRequest=0,onSelectAction,selectedAction}: {frame:Frame|null;view:string;runId:string;pending?:boolean;inspector?:ReactNode;selection?:string|null;inspectorRequest?:number;onSelectAction?:(action:Action,index:number)=>void;selectedAction?:number|null}) {
   const [active,setActive]=useState(0),[focused,setFocused]=useState(0);
   const nav=useRecordNavigation();
   useNavigationFocus(active,n=>{setActive(n);setFocused(n);});
   const refs=useRef<(HTMLButtonElement|null)[]>([]);
+  const destinations=inspector?[{label:'Inspector',index:4},...tabs.map((label,index)=>({label,index}))]:tabs.map((label,index)=>({label,index}));
+  useLayoutEffect(()=>{if(inspector&&selection){setActive(4);setFocused(4);}},[selection,!!inspector]);
+  useLayoutEffect(()=>{if(inspectorRequest>0&&inspector){setActive(4);setFocused(4);}},[inspectorRequest]);
   const id=useId();
   const messages=availableMessages(frame,view);
   const counts=[workerRecordCount(frame,view),messages===null?null:view==='truth'?messages.length:messages.filter(m=>m.status==='delivered').length];
   const scopedKey=`${runId}:${view}:${frame?.tick??'unavailable'}`;
   function navigate(event:React.KeyboardEvent<HTMLButtonElement>,index:number) {
     let next:number;
-    if(event.key==='ArrowRight')next=(index+1)%tabs.length;
-    else if(event.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;
-    else if(event.key==='Home')next=0;
-    else if(event.key==='End')next=tabs.length-1;
+    const at=destinations.findIndex(d=>d.index===index);
+    if(event.key==='ArrowRight')next=destinations[(at+1)%destinations.length].index;
+    else if(event.key==='ArrowLeft')next=destinations[(at+destinations.length-1)%destinations.length].index;
+    else if(event.key==='Home')next=destinations[0].index;
+    else if(event.key==='End')next=destinations.at(-1)!.index;
     else if(event.key==='Enter'||event.key===' '){event.preventDefault();nav?.clear();setActive(index);return;}
     else return;
     event.preventDefault();nav?.clear();setFocused(next);refs.current[next]?.focus();
   }
   return <section className="investigation-workspace" aria-label="Investigation records">
-    <div className="investigation-navigation"><div role="tablist" aria-label="Investigation tabs" aria-orientation="horizontal">{tabs.map((label,index)=><button key={label} type="button" role="tab" ref={element=>{refs.current[index]=element;}} id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} aria-selected={active===index} tabIndex={focused===index?0:-1}
+    <div className="investigation-navigation"><div role="tablist" aria-label="Investigation tabs" aria-orientation="horizontal">{destinations.map(({label,index})=><button key={label} type="button" role="tab" ref={element=>{refs.current[index]=element;}} id={`${id}-tab-${index}`} aria-label={inspector?label:undefined} aria-controls={`${id}-panel-${index}`} aria-selected={active===index} tabIndex={focused===index?0:-1}
       onFocus={()=>setFocused(index)} onKeyDown={event=>navigate(event,index)} onClick={()=>{nav?.clear();setActive(index);setFocused(index);}}>
-      {label}{index<2&&<><span aria-hidden="true" className="investigation-count">{counts[index]??'Not recorded'}</span><span className="sr-only"> · {counts[index]===null?'available count not recorded':`${counts[index]} ${index===0?'workers with available records':view==='truth'?'available recorded messages':'available delivered inbox messages'}`}</span></>}
+      {inspector&&index===0?'Actions':label}{index<2&&<><span aria-hidden="true" className="investigation-count">{counts[index]??'Not recorded'}</span><span className="sr-only"> · {counts[index]===null?'available count not recorded':`${counts[index]} ${index===0?'workers with available records':view==='truth'?'available recorded messages':'available delivered inbox messages'}`}</span></>}
     </button>)}</div></div>
-    <p className="investigation-caption">{frame?`Saved frame t${frame.tick}`:'No saved frame loaded'} · {view==='truth'?'Researcher truth':`${agentName(view)} · private knowledge`} · tabs change what is shown, never the data.</p>
+    <p className={'investigation-caption'+(inspector?' sr-only':'')}>{frame?`Saved frame t${frame.tick}`:'No saved frame loaded'} · {view==='truth'?'Researcher truth':`${agentName(view)} · private knowledge`} · tabs change what is shown, never the data.</p>
     {nav?.request&&<p role="status" className="record-navigation-notice">{nav.request.explanation} Highlight remains until a tab/context change or dismissal. <button type="button" className="record-link" onClick={nav.clear}>Clear record highlight</button></p>}
-    {tabs.map((label,index)=><section key={label} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} tabIndex={0} hidden={active!==index} aria-busy={active===index&&pending}>
+    {destinations.map(({label,index})=><section key={label} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} tabIndex={0} hidden={active!==index} aria-busy={active===index&&pending}>
       {active===index&&<div key={scopedKey}>
-        {active===0&&<><p className="investigation-caption">Count = distinct workers with an available action or displayed saved decision. Missing fields are not zero; this is not a complete run history.</p>
+        {active===0&&<><p className={'investigation-caption'+(inspector?' sr-only':'')}>Count = distinct workers with an available action or displayed saved decision. Missing fields are not zero; this is not a complete run history.</p>
           <div className="decision-action-layout">
-            <div>{frame&&!Array.isArray(frame.actions)?<p>Action records not recorded in this frame.</p>:<ActionEvidence frame={frame} view={view}/>}</div>
+            <div>{frame&&!Array.isArray(frame.actions)?<p>Action records not recorded in this frame.</p>:<ActionEvidence frame={frame} view={view} onSelectAction={onSelectAction} selectedAction={selectedAction}/>}</div>
             <details className="decision-diagnostics" open={nav?.request?.keys.some(key=>key.startsWith('decision-')) || undefined}><summary>Decision diagnostics · research details</summary>
               {frame?.diagnostics?<DecisionEvidence frame={frame} view={view}/>:<section className="mission-evidence"><div className="panel-heading"><h2>Decision diagnostics</h2></div><p className="investigation-caption">{frame?'Saved decision diagnostics not recorded in this frame.':'No saved frame loaded.'} Baseline diagnostics are not a complete LLM decision log.</p></section>}
             </details>
@@ -81,6 +85,7 @@ export default function InvestigationPanel({frame,view,runId,pending=false}:{fra
         {active===1&&<MessageEvidence frame={frame} view={view} pending={pending}/>}
         {active===2&&(frame?<EvidenceSections frame={frame} view={view} prefix={id}/>:<p>No saved frame loaded.</p>)}
         {active===3&&<TimelineEvidence frame={frame} view={view}/>}
+        {active===4&&inspector}
       </div>}
     </section>)}
   </section>;

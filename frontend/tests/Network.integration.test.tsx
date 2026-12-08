@@ -196,3 +196,31 @@ test('first nonzero canvas size fits once; resize and frame refresh preserve the
   app.rerender(<Harness {...f} frame={{...f.frame,tick:5}}/>);
   expect(current().fit).not.toHaveBeenCalled();expect(current().zoom()).toBeCloseTo(.8);expect(current().pan()).toEqual({x:21,y:34});
 });
+
+test.each([3,6,9])('R4 %s-zone layout is balanced and stable across saved steps with the user camera',zones=>{
+  const f=createWorkbenchFixture(),frame:Frame=structuredClone(f.frame),template=frame.truth.hosts[0];
+  frame.truth.subnets=Array.from({length:zones},(_,z)=>({id:`r4_zone_${z}`,cidr:`10.${z}.0.0/24`}));
+  frame.truth.hosts=frame.truth.subnets.flatMap((zone,z)=>Array.from({length:4},(_,i)=>({...template,id:`R4-Z${z}-H${i}`,subnet:zone.id,target:false,sessions:[],interfaces:[{'IP Address':`10.${z}.0.${i+1}`}]})));
+  frame.truth.edges=[];
+  const app=render(<Harness frame={frame} run={f.run}/>),columns=zones<=4?2:3;
+  expect(current().getElementById('R4-Z0-H0').position('x')).toBe(current().getElementById(`R4-Z${columns}-H0`).position('x'));
+  expect(current().getElementById(`R4-Z${columns}-H0`).position('y')).toBeGreaterThan(current().getElementById('R4-Z0-H0').position('y'));
+  act(()=>{current().zoom(.65);current().pan({x:35,y:47});});
+  const positions=current().nodes().map(n=>({id:n.id(),parent:n.isParent(),position:{...n.position()}})).filter(n=>!n.parent);
+  for(let tick=0;tick<=4;tick++){app.rerender(<Harness frame={{...frame,tick}} run={f.run}/>);expect(current().zoom()).toBeCloseTo(.65);expect(current().pan()).toEqual({x:35,y:47});expect(current().nodes().map(n=>({id:n.id(),parent:n.isParent(),position:{...n.position()}})).filter(n=>!n.parent)).toEqual(positions);}
+});
+
+test('R4 action target ring is independent of graph selection camera and projected access colors',()=>{
+ const f=createWorkbenchFixture(),onSelect=vi.fn();const app=render(<Network {...f} view="truth" mode="network" onSelect={onSelect}/>);const core=current(),count=renderer.instances.length;
+ act(()=>{core.zoom(.75);core.pan({x:22,y:31});core.getElementById(OWN_HOST).select();});const before=core.getElementById(OBSERVED_HOST).data('color');
+ app.rerender(<Network {...f} view="truth" mode="network" actionTarget={OBSERVED_HOST} onSelect={onSelect}/>);
+ expect(renderer.instances.length).toBe(count);expect(core.zoom()).toBe(.75);expect(core.pan()).toEqual({x:22,y:31});expect(core.getElementById(OBSERVED_HOST).data('color')).toBe(before);expect(screen.getByLabelText('Recorded action target; access state unchanged')).toBeTruthy();
+ expect(onSelect).not.toHaveBeenCalled();
+});
+
+test('R4 screen-space labels never serialize hidden native host IDs in an address-only private view',()=>{
+ const f=createWorkbenchFixture(),frame:Frame=structuredClone(f.frame);frame.private_views.Red_0.native.known.hostname=[];
+ render(<Network frame={frame} run={f.run} view="Red_0" mode="network" actionTarget={PEER_HOST} onSelect={vi.fn()}/>);
+ expect(document.querySelector('.r4-map-labels')?.outerHTML).not.toContain(OWN_HOST);expect(document.querySelector('.r4-map-labels')?.outerHTML).not.toContain(OBSERVED_HOST);expect(document.body.textContent).not.toContain(PEER_HOST);expect(screen.queryByLabelText('Recorded action target; access state unchanged')).toBeNull();
+ expect(screen.getByRole('button',{name:'Inspect 10.0.0.1'})).toBeTruthy();
+});

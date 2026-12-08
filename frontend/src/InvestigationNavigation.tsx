@@ -37,16 +37,30 @@ export function RecordArticle({record,label,children}:{record:string;label:strin
 export function RecordRow({record,label,children}:{record:string;label:string;children:React.ReactNode}) {
   const props=useRecordTarget(record,label);return <tr {...props}>{children}</tr>;
 }
-export function InspectorRecordLinks({frame,view,actor,onNavigate}:{frame:Frame;view:string;actor:string;onNavigate:(t:NavigationTarget)=>void}) {
+export function InspectorRecordLinks({frame,view,actor,onNavigate,compact=false}:{frame:Frame;view:string;actor:string;onNavigate:(t:NavigationTarget)=>void;compact?:boolean}) {
   if(!Object.hasOwn(frame.private_views,actor)||frame.private_views[actor].actor!==actor||actor==='Coordinator'||(view!=='truth'&&view!==actor))return null;
-  return <nav aria-label={`Available records for ${actor}`} className="inspector-record-links"><h3>Available recorded data</h3>{(['decision','action','inbox','research'] as RecordFamily[]).map(family=>{
+  return <nav aria-label={`Available records for ${actor}`} className={'inspector-record-links'+(compact?' r4-record-shortcuts':'')}><h3 className={compact?'sr-only':undefined}>Available recorded data</h3>{(['decision','action','inbox','research'] as RecordFamily[]).map(family=>{
     const target=actorTarget(frame,view,actor,family);const label=family==='research'?'Available evidence':family==='inbox'?'Inbox messages':family==='decision'?'Decisions':'Actions';
-    return target?<button type="button" className="record-link" key={family} onClick={()=>onNavigate(target)} aria-label={`Open ${label.toLowerCase()} for ${actor} (${target.keys.length} available records)`}>{label} · {target.keys.length} available</button>:<p key={family}>{label}: {actorAvailability(frame,view,actor,family)}</p>;
-  })}<p className="field-hint">Exact worker/recipient matches in this saved frame; not complete history. Researcher message links include all recorded statuses addressed to this recipient; private links use only this worker’s available inbox.</p></nav>;
+    return target?<button type="button" className="record-link" key={family} onClick={()=>onNavigate(target)} aria-label={`Open ${label.toLowerCase()} for ${actor} (${target.keys.length} available records)`}>{compact?`${label} (${target.keys.length})`:`${label} · ${target.keys.length} available`}</button>:<p className={compact?'sr-only':undefined} key={family}>{label}: {actorAvailability(frame,view,actor,family)}</p>;
+  })}<p className={compact?'sr-only':'field-hint'}>Exact worker/recipient matches in this saved frame; not complete history. Researcher message links include all recorded statuses addressed to this recipient; private links use only this worker’s available inbox.</p></nav>;
 }
-export function EvidenceCitations({ids}:{ids:unknown}) {
+export function EvidenceCitations({ids,compact=false}:{ids:unknown;compact?:boolean}) {
   const nav=useRecordNavigation();
   if(!Array.isArray(ids))return <small>Evidence citations: Not recorded</small>;
+  if(compact){
+    const citations=ids.map(id=>({id,target:nav?citationTarget(nav.frame,nav.view,id):null}));
+    const unmatched=citations.filter(c=>!c.target);
+    const available=nav?.frame?Object.entries(nav.frame.private_views).filter(([actor])=>nav.view==='truth'||actor===nav.view).flatMap(([,actor])=>actor.research_evidence??[]):[];
+    return <div className="evidence-citations compact-citations">
+      {!ids.length&&<small>None recorded</small>}
+      <ul aria-label="Linked evidence">{citations.filter(c=>c.target).map(({id,target},i)=>{
+        const kinds=[...new Set(available.filter(r=>r.evidence_id===id).map(r=>r.kind))];
+        const label=kinds.length===1?kinds[0].replaceAll('_',' '):'Evidence';
+        return <li key={i}><button type="button" className="record-link" title={String(id)} aria-label={`Open evidence ${id} (${target!.keys.length} available records)`} onClick={()=>nav!.navigate(target!)}>{label} · {target!.keys.length} matching records</button></li>;
+      })}</ul>
+      {!!ids.length&&<details className="citation-technical"><summary>{unmatched.length?`${unmatched.length} unresolved citations · `:''}Citation IDs & availability</summary><ul aria-label="Recorded evidence citations">{citations.map(({id,target},i)=><li key={i}><span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · {target?`${target.keys.length} exact matching records`:'no matching research record in this view'}</span></li>)}</ul></details>}
+    </div>;
+  }
   return <div className="evidence-citations"><span>Recorded citations: </span>{!ids.length?<span>None recorded</span>:<ul aria-label="Recorded evidence citations">{ids.map((id,i)=>{
     const target=nav?citationTarget(nav.frame,nav.view,id):null;
     return <li key={i}>{target?<button type="button" className="record-link" aria-label={`Open evidence ${id} (${target.keys.length} available records)`} onClick={()=>nav!.navigate(target)}>{String(id)} · {target.keys.length} matching records</button>:<span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · no matching research record in this view</span>}</li>;
