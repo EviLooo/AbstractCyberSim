@@ -18,17 +18,17 @@ test('four associated tabs expose only the active panel; keyboard focus and manu
   fireEvent.keyDown(tabs[1],{key:'End'});expect(document.activeElement).toBe(tabs[3]);fireEvent.keyDown(tabs[3],{key:' '});expect(tabs[3].getAttribute('aria-selected')).toBe('true');
   fireEvent.keyDown(tabs[3],{key:'ArrowRight'});expect(document.activeElement).toBe(tabs[0]);fireEvent.keyDown(tabs[0],{key:'ArrowLeft'});expect(document.activeElement).toBe(tabs[3]);fireEvent.keyDown(tabs[3],{key:'Home'});expect(document.activeElement).toBe(tabs[0]);
   open('Evidence');expect(screen.getByRole('navigation',{name:'Evidence section index'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'Message transport'})).toBeNull();
-  open('Decisions & actions');expect(screen.getByRole('heading',{name:/Actions at tick/})).toBeTruthy();
+  open('Actions & decisions');expect(screen.getByRole('heading',{name:/Actions at step/})).toBeTruthy();
   const inactive=screen.getAllByRole('tabpanel',{hidden:true}).filter(p=>p.hidden);for(const p of inactive)expect(p.textContent).toBe('');
 });
 
 test('counts distinguish global all-status messages, private delivered inbox, known zero and unavailable fields',()=>{
-  const f=fixture();const app=mount(f);expect(count('Decisions & actions')).toBe('2');expect(count('Messages')).toBe(String(f.messages.length));
-  app.rerender(<InvestigationPanel frame={f} view="Red_0" runId="run"/>);expect(count('Decisions & actions')).toBe('1');expect(count('Messages')).toBe('1');
+  const f=fixture();const app=mount(f);expect(count('Actions & decisions')).toBe('2');expect(count('Messages')).toBe(String(f.messages.length));
+  app.rerender(<InvestigationPanel frame={f} view="Red_0" runId="run"/>);expect(count('Actions & decisions')).toBe('1');expect(count('Messages')).toBe('1');
   app.rerender(<InvestigationPanel frame={f} view="Red_1" runId="run"/>);expect(count('Messages')).toBe('0');
   const missing=fixture();Reflect.deleteProperty(missing,'actions');Reflect.deleteProperty(missing,'decisions');Reflect.deleteProperty(missing,'messages');
-  app.rerender(<InvestigationPanel frame={missing} view="truth" runId="run"/>);expect(count('Decisions & actions')).toBe('Not recorded');expect(count('Messages')).toBe('Not recorded');open('Messages');expect(screen.getByText('Message records not recorded in this view.')).toBeTruthy();
-  const zero=fixture();zero.actions=[];zero.decisions={};zero.messages=[];app.rerender(<InvestigationPanel frame={zero} view="truth" runId="run"/>);expect(count('Decisions & actions')).toBe('0');expect(count('Messages')).toBe('0');expect(screen.getByText('No available message records in this view at this tick.')).toBeTruthy();
+  app.rerender(<InvestigationPanel frame={missing} view="truth" runId="run"/>);expect(count('Actions & decisions')).toBe('Not recorded');expect(count('Messages')).toBe('Not recorded');open('Messages');expect(screen.getByText('Message records not recorded in this view.')).toBeTruthy();
+  const zero=fixture();zero.actions=[];zero.decisions={};zero.messages=[];app.rerender(<InvestigationPanel frame={zero} view="truth" runId="run"/>);expect(count('Actions & decisions')).toBe('0');expect(count('Messages')).toBe('0');expect(screen.getByText('No available message records in this view at this tick.')).toBeTruthy();
 });
 
 test('all available messages remain inspectable beyond the 12-row window without changing status or history meaning',()=>{
@@ -60,7 +60,7 @@ test('researcher/private boundaries hold across every tab and private pivot avai
   const app=mount(f);
   open('Evidence');expect(document.body.textContent).toContain(PEER_EVIDENCE);
   app.rerender(<InvestigationPanel frame={f} view="Red_0" runId="run"/>);
-  for(const name of ['Decisions & actions','Messages','Evidence','Timeline']){
+  for(const name of ['Actions & decisions','Messages','Evidence','Timeline']){
     open(name);for(const hidden of [PEER_EVIDENCE,TRUTH_ONLY,'DEFENDER_SECRET','SECRET_DEFENDER_HOST'])expect(document.body.textContent).not.toContain(hidden);
   }
   open('Evidence');expect(screen.getByText('Not shown · pivots are disabled in this scope.')).toBeTruthy();expect(document.body.textContent).toContain(OWN_EVIDENCE);

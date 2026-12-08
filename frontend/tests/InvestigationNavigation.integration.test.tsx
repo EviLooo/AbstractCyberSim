@@ -55,7 +55,8 @@ test('Inspector opens exact actions/decisions without filtering unrelated rows a
  click(/^Open actions for Red_0/);expect(targets()).toHaveLength(1);expect(document.activeElement).toBe(targets()[0]);expect(targets()[0].textContent).toContain('MOCK_ACTION_0');expect(document.body.textContent).toContain('MOCK_ACTION_1');
  expect(screen.getByRole('status').textContent).toContain('Other records remain visible');
  click(/^Open decisions for Red_0/);expect(targets()).toHaveLength(1);expect(document.activeElement?.getAttribute('aria-label')).toBe('Decision for Red_0 · highlighted record');expect(screen.getByText(/Red_1 · evidence controller/)).toBeTruthy();
- expect(screen.getByRole('tab',{name:/^Decisions/}).getAttribute('aria-selected')).toBe('true');
+ expect(screen.getByRole('tab',{name:/^Actions/}).getAttribute('aria-selected')).toBe('true');
+ expect(document.activeElement?.closest('details')?.open).toBe(true);
  click(/^Clear record highlight$/);expect(targets()).toHaveLength(0);expect(screen.queryByRole('status')).toBeNull();
 });
 

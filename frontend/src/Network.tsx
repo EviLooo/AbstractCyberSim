@@ -63,7 +63,7 @@ export default function Network({ frame, run, view, mode, selected = null, onSel
       ,{selector:'edge.observed-probe',style:{'target-arrow-shape':'triangle','target-arrow-color':'#476c91','line-color':'#476c91'}}
       ,{selector:'edge.reported-probe',style:{'line-style':'dashed'}}
       ,{selector:'edge.failed-probe',style:{'line-color':'#a74327','target-arrow-color':'#a74327'}}
-    ], layout: camera ? {name:'preset',padding:25} : mode === 'team' ? { name: 'circle', padding: 80 } : { name: 'preset', padding: 25 }, minZoom: 0.05, maxZoom: 3 });
+    ], layout: camera ? {name:'preset',padding:25} : mode === 'team' ? { name: 'circle', radius: Math.max(120, actors.length * 32), avoidOverlap: true, padding: 50 } : { name: 'preset', padding: 25 }, minZoom: 0.05, maxZoom: 3 });
     let fitted=camera?.fitted??false;
     if (camera) { instance.zoom(camera.zoom); instance.pan(camera.pan); }
     else if (instance.zoom() > 1.2) { instance.zoom(1.2); instance.center(); }
