@@ -26,7 +26,7 @@ export function focusedAction(frame:Frame|null,view:string,focus:string|null) {
 }
 
 export function focusedAccess(frame:Frame,view:string,focus:string|null,hosts:NetworkProjection['hosts']) {
-  const access=new Map<string,{label:string;color:string}>();
+  const access=new Map<string,{label:string;color:string;level:'unknown'|'administrator'|'basic'|'none'}>();
   if(!focus||!includesActor(focus,view))return access;
   const actorSessions=frame.private_views[view]?.native.sessions;
   const world=new Map(frame.truth.hosts.map(host=>[host.id,host]));
@@ -35,16 +35,15 @@ export function focusedAccess(frame:Frame,view:string,focus:string|null,hosts:Ne
       ?world.get(host.id)?.sessions?.filter(s=>s.agent===focus)
       :actorSessions?.filter(s=>s.active===true&&s.hostname===host.id);
     const privilege=sessions?.some(s=>s.privileged===true);
-    const state=!Array.isArray(sessions)?{label:'Access not recorded',color:'#d9dee2'}:
-      privilege?{label:'Administrator access',color:'#a74327'}:
-      sessions.length?{label:'Basic access',color:'#e9a164'}:
-      {label:'No recorded active session',color:'#becbc8'};
-    access.set(host.id,state);
+    access.set(host.id,!Array.isArray(sessions)?{label:'Access not recorded',color:'#d9dee2',level:'unknown'}:
+      privilege?{label:'Administrator access',color:'#a74327',level:'administrator'}:
+      sessions.length?{label:'Basic access',color:'#e9a164',level:'basic'}:
+      {label:'No recorded active session',color:'#becbc8',level:'none'});
   }
   return access;
 }
 
-export type ZoneRelation={source:string;target:string;count:number};
+export type ZoneRelation={source:string;target:string;count:number;failed:number;reported:number;stale:number};
 
 // Aggregate only explicit edges already authorized by the current map projection.
 export function zoneRelations(map:NetworkProjection,directed:boolean):ZoneRelation[] {
@@ -56,9 +55,13 @@ export function zoneRelations(map:NetworkProjection,directed:boolean):ZoneRelati
     if(!left||!right||left===right||!zones.has(left)||!zones.has(right)||seen.has(edge.id))continue;
     seen.add(edge.id);
     const [source,target]=directed?[left,right]:[left,right].sort();
-    const key=JSON.stringify([source,target]),existing=groups.get(key);
-    if(existing)existing.count+=1;
-    else groups.set(key,{source,target,count:1});
+    const key=JSON.stringify([source,target]);
+    const record=groups.get(key)??{source,target,count:0,failed:0,reported:0,stale:0};
+    record.count++;
+    if(edge.failed)record.failed++;
+    if(edge.reported)record.reported++;
+    if(edge.stale)record.stale++;
+    groups.set(key,record);
   }
   return [...groups.values()];
 }

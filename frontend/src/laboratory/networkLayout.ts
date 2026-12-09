@@ -1,42 +1,127 @@
-// Presentation geometry only. Inputs must already be projected for the current lens.
+// Geometry only: callers pass hosts, zones and edges from the active projection.
 export type LayoutHost = {id:string;subnet:string;router?:boolean};
 export type LayoutZone = {id:string;label:string};
 export type CanvasSize = {width:number;height:number};
-export function networkLayout(hosts:LayoutHost[], zones:LayoutZone[], size:CanvasSize, links:{source:string;target:string}[]=[]) {
-  const columns=zones.length<=2?Math.max(1,zones.length):zones.length<=4?2:zones.length<=9?3:4;
-  const rows=Math.max(1,Math.ceil(zones.length/columns));
-  const width=Math.max(240,size.width-80),height=Math.max(180,size.height-90);
-  const gapX=24,gapY=30,cellWidth=(width-gapX*(columns-1))/columns,cellHeight=(height-gapY*(rows-1))/rows;
-  const counts=zones.map(z=>hosts.filter(h=>h.subnet===z.id).length);
-  const summary=hosts.length>40||zones.length>9||zones.some((_,i)=>{
-    const cols=counts[i]>4?3:Math.min(2,Math.max(1,counts[i]));
-    return cellWidth/cols<70 || (cellHeight-28)/Math.max(1,Math.ceil(counts[i]/cols))<52;
-  });
-  const cells=zones.map((zone,i)=>({id:zone.id,label:zone.label,x:(i%columns)*(cellWidth+gapX)+(zones.length%columns===1&&i===zones.length-1?(columns-1)*(cellWidth+gapX)/2:0),y:Math.floor(i/columns)*(cellHeight+gapY),width:cellWidth,height:cellHeight}));
-  const positions=new Map<string,{x:number;y:number}>();
-  for(const cell of cells){
-    const members=hosts.filter(h=>h.subnet===cell.id);
-    const routers=members.filter(h=>h.router);
-    if(zones.length===1&&routers.length===1&&members.length>=3&&members.length<=9&&cell.width>=250&&cell.height>=155){
-      const router=routers[0];
-      const linked=new Set(links.flatMap(e=>e.source===router.id?[e.target]:e.target===router.id?[e.source]:[]));
-      if(members.some(host=>linked.has(host.id))){
-        const x=cell.x+cell.width/2,y=cell.y+cell.height/2;
-        const others=members.filter(host=>host!==router).sort((a,b)=>Number(linked.has(b.id))-Number(linked.has(a.id)));
-        positions.set(router.id,{x,y});
-        others.forEach((host,i)=>{
-          const angle=-Math.PI/2+2*Math.PI*i/others.length;
-          positions.set(host.id,{x:x+Math.cos(angle)*Math.min(220,cell.width*.35),y:y+Math.sin(angle)*Math.min(140,cell.height*.34)});
-        });
+type Point = {x:number;y:number};
+type Link = {source:string;target:string};
+
+export function defaultTopologyLevel(hosts:LayoutHost[],zones:LayoutZone[]) {
+  return zones.length>1&&(zones.length>4||hosts.length>18) ? 'overview' as const : 'devices' as const;
+}
+
+// Stable breadth-first placement within connected components. The tree is only
+// a way to place nodes; non-tree links still render, and no tree edges are created.
+export function topologyPositions(zones:LayoutZone[],links:Link[],size:CanvasSize,footprint:CanvasSize={width:146,height:46}) {
+  const neighbors=new Map(zones.map(z=>[z.id,new Set<string>()]));
+  const order=new Map(zones.map((zone,index)=>[zone.id,index]));
+  for(const {source,target} of links){
+    if(source===target||!neighbors.has(source)||!neighbors.has(target))continue;
+    neighbors.get(source)!.add(target);neighbors.get(target)!.add(source);
+  }
+  const nearbyDegrees=new Map(zones.map(zone=>[zone.id,[...neighbors.get(zone.id)!].reduce((sum,id)=>sum+neighbors.get(id)!.size,0)]));
+  const byDegree=(a:string,b:string)=>neighbors.get(b)!.size-neighbors.get(a)!.size||nearbyDegrees.get(b)!-nearbyDegrees.get(a)!||order.get(a)!-order.get(b)!;
+  const seen=new Set<string>(),ranks=new Map<string,{depth:number;slot:number}>();
+  const unlinked:string[]=[];
+  let slots=0,maxDepth=0;
+  for(const root of zones.map(z=>z.id).sort(byDegree)){
+    if(seen.has(root))continue;
+    seen.add(root);
+    if(!neighbors.get(root)!.size){unlinked.push(root);continue;}
+    const queue=[root],depths=new Map([[root,0]]),children=new Map<string,string[]>();
+    for(let j=0;j<queue.length;j++){
+      const id=queue[j],depth=depths.get(id)!;
+      maxDepth=Math.max(maxDepth,depth);
+      const direct:string[]=[];
+      for(const next of [...neighbors.get(id)!].sort(byDegree)){
+        if(seen.has(next))continue;
+        seen.add(next);queue.push(next);depths.set(next,depth+1);direct.push(next);
+      }
+      children.set(id,direct);
+    }
+    // Allocate leaves in sibling order before taking the midpoint of each branch.
+    // An explicit stack avoids recursion for a long recorded chain.
+    const visit:{id:string;expanded:boolean}[]=[{id:root,expanded:false}];
+    while(visit.length){
+      const {id,expanded}=visit.pop()!,direct=children.get(id)!;
+      if(direct.length&&!expanded){
+        visit.push({id,expanded:true});
+        for(let i=direct.length-1;i>=0;i--)visit.push({id:direct[i],expanded:false});
         continue;
       }
+      const slot=direct.length?(ranks.get(direct[0])!.slot+ranks.get(direct.at(-1)!)!.slot)/2:slots++;
+      ranks.set(id,{depth:depths.get(id)!,slot});
     }
-    const cols=members.length>4?3:Math.min(2,Math.max(1,members.length)),rows=Math.max(1,Math.ceil(members.length/cols));
-    members.forEach((host,i)=>{
-      const row=Math.floor(i/cols),n=Math.min(cols,members.length-row*cols),col=i%cols;
-      const step=Math.min(170,(cell.width-28)/Math.max(1,cols));
-      positions.set(host.id,{x:cell.x+cell.width/2+(col-(n-1)/2)*step,y:cell.y+20+(row+.5)*(cell.height-28)/rows});
+  }
+  const positions=new Map<string,Point>();
+  const minX=footprint.width+28,minY=footprint.height+12;
+  const freeWidth=Math.max(minX,size.width-120-footprint.width);
+  const columns=Math.min(unlinked.length,Math.max(1,Math.floor((size.width-50)/minX)));
+  const unlinkedRows=columns?Math.ceil(unlinked.length/columns):0;
+  const depthGap=Math.max(minX,freeWidth/Math.max(1,maxDepth));
+  const rowGap=Math.max(minY,(size.height-78-footprint.height)/Math.max(1,slots+unlinkedRows-1));
+  for(const [id,{depth,slot}] of ranks)positions.set(id,{x:depth*depthGap,y:slot*rowGap});
+  const center=maxDepth*depthGap/2;
+  unlinked.forEach((id,i)=>{
+    const row=Math.floor(i/columns),n=Math.min(columns,unlinked.length-row*columns);
+    const gap=Math.max(minX,freeWidth/Math.max(1,n-1));
+    positions.set(id,{x:center+(i%columns-(n-1)/2)*gap,y:(slots+row)*rowGap});
+  });
+  // Leave room for cell corners and use the same origin for hosts and groups.
+  const x0=Math.min(0,...Array.from(positions.values(),p=>p.x))-footprint.width/2;
+  positions.forEach(point=>{point.x-=x0;point.y+=footprint.height/2;});
+  return positions;
+}
+
+export function networkLayout(hosts:LayoutHost[],zones:LayoutZone[],size:CanvasSize,links:Link[]=[]) {
+  const members=new Map(zones.map(z=>[z.id,[] as LayoutHost[]]));
+  const zoneByHost=new Map<string,string>();
+  for(const host of hosts){members.get(host.subnet)?.push(host);zoneByHost.set(host.id,host.subnet);}
+  const relations=links.flatMap(({source,target})=>{
+    const left=zoneByHost.get(source),right=zoneByHost.get(target);
+    return left&&right&&left!==right?[{source:left,target:right}]:[];
+  });
+  const maxHosts=Math.max(1,...Array.from(members.values(),items=>items.length));
+  const single=zones.length===1;
+  const columns=Math.min(single?5:4,Math.max(1,Math.ceil(Math.sqrt(maxHosts))));
+  const rows=Math.ceil(maxHosts/columns);
+  const width=single?Math.max(size.width-94,columns*78+30):Math.max(120,columns*66+34);
+  const height=single?Math.max(size.height-94,rows*64+42):Math.max(90,rows*61+36);
+  const anchors=topologyPositions(zones,relations,size,{width,height});
+  const cells=zones.map(zone=>{const point=anchors.get(zone.id)!;return{id:zone.id,label:zone.label,x:point.x-width/2,y:point.y-height/2,width,height};});
+  const positions=new Map<string,Point>();
+  const actualNeighbors=new Map<string,Set<string>>();
+  for(const {source,target} of links){
+    if(!actualNeighbors.has(source))actualNeighbors.set(source,new Set());
+    if(!actualNeighbors.has(target))actualNeighbors.set(target,new Set());
+    actualNeighbors.get(source)!.add(target);actualNeighbors.get(target)!.add(source);
+  }
+  for(const cell of cells){
+    const local=members.get(cell.id)!;
+    const routers=local.filter(h=>h.router);
+    const router=routers.length===1?routers[0]:null;
+    const linked=router?actualNeighbors.get(router.id):null;
+    if(router&&linked&&local.length>=3&&local.length<=9&&local.some(host=>host!==router&&linked.has(host.id))){
+      const x=cell.x+cell.width/2,y=cell.y+cell.height/2;
+      positions.set(router.id,{x,y});
+      const others=local.filter(host=>host!==router).sort((a,b)=>Number(linked.has(b.id))-Number(linked.has(a.id)));
+      others.forEach((host,i)=>{
+        const angle=-Math.PI/2+2*Math.PI*i/others.length;
+        positions.set(host.id,{x:x+Math.cos(angle)*Math.min(230,cell.width*.35),y:y+Math.sin(angle)*Math.min(150,cell.height*.34)});
+      });
+      continue;
+    }
+    const cols=Math.min(columns,Math.max(1,local.length)),nRows=Math.ceil(local.length/cols);
+    local.forEach((host,i)=>{
+      const row=Math.floor(i/cols),n=Math.min(cols,local.length-row*cols),col=i%cols;
+      const step=Math.min(174,(cell.width-22)/cols);
+      positions.set(host.id,{x:cell.x+cell.width/2+(col-(n-1)/2)*step,y:cell.y+16+(row+.5)*(cell.height-24)/nRows});
     });
   }
-  return {columns,rows,cells,positions,summary};
+  // Keep recorded hosts visible if an older frame lacks matching subnet
+  // metadata, without adding a fictitious zone or a link.
+  const ungrouped=hosts.filter(host=>!members.has(host.subnet));
+  const lastRow=cells.length?Math.max(...cells.map(cell=>cell.y+cell.height))+52:55;
+  const looseColumns=Math.max(1,Math.floor((size.width-80)/80));
+  ungrouped.forEach((host,i)=>positions.set(host.id,{x:42+i%looseColumns*80,y:lastRow+Math.floor(i/looseColumns)*64}));
+  return {cells,positions};
 }
