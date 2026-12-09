@@ -1,8 +1,8 @@
 // Presentation geometry only. Inputs must already be projected for the current lens.
-export type LayoutHost = {id:string;subnet:string};
+export type LayoutHost = {id:string;subnet:string;router?:boolean};
 export type LayoutZone = {id:string;label:string};
 export type CanvasSize = {width:number;height:number};
-export function networkLayout(hosts:LayoutHost[], zones:LayoutZone[], size:CanvasSize) {
+export function networkLayout(hosts:LayoutHost[], zones:LayoutZone[], size:CanvasSize, links:{source:string;target:string}[]=[]) {
   const columns=zones.length<=2?Math.max(1,zones.length):zones.length<=4?2:zones.length<=9?3:4;
   const rows=Math.max(1,Math.ceil(zones.length/columns));
   const width=Math.max(240,size.width-80),height=Math.max(180,size.height-90);
@@ -16,6 +16,21 @@ export function networkLayout(hosts:LayoutHost[], zones:LayoutZone[], size:Canva
   const positions=new Map<string,{x:number;y:number}>();
   for(const cell of cells){
     const members=hosts.filter(h=>h.subnet===cell.id);
+    const routers=members.filter(h=>h.router);
+    if(zones.length===1&&routers.length===1&&members.length>=3&&members.length<=9&&cell.width>=250&&cell.height>=155){
+      const router=routers[0];
+      const linked=new Set(links.flatMap(e=>e.source===router.id?[e.target]:e.target===router.id?[e.source]:[]));
+      if(members.some(host=>linked.has(host.id))){
+        const x=cell.x+cell.width/2,y=cell.y+cell.height/2;
+        const others=members.filter(host=>host!==router).sort((a,b)=>Number(linked.has(b.id))-Number(linked.has(a.id)));
+        positions.set(router.id,{x,y});
+        others.forEach((host,i)=>{
+          const angle=-Math.PI/2+2*Math.PI*i/others.length;
+          positions.set(host.id,{x:x+Math.cos(angle)*Math.min(220,cell.width*.35),y:y+Math.sin(angle)*Math.min(140,cell.height*.34)});
+        });
+        continue;
+      }
+    }
     const cols=members.length>4?3:Math.min(2,Math.max(1,members.length)),rows=Math.max(1,Math.ceil(members.length/cols));
     members.forEach((host,i)=>{
       const row=Math.floor(i/cols),n=Math.min(cols,members.length-row*cols),col=i%cols;

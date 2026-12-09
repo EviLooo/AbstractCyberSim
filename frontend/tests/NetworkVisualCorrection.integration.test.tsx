@@ -131,6 +131,17 @@ test('100-step replay identifies the accepted frame and places only its authoriz
   render(<ReplayStrip frame={frame} view="Red_0" latest={100} requested={4} pending={false} playing={false} onSeek={vi.fn()} onPause={vi.fn()} onToggle={vi.fn()} onRecords={vi.fn()}/>);
   expect(screen.getByRole('button',{name:'View saved step 4'}).getAttribute('aria-current')).toBe('step');
   expect(screen.getByRole('slider',{name:'Replay tick'}).getAttribute('aria-valuetext')).toBe('Loaded step 4 of 100');
+  fireEvent.click(screen.getByRole('button',{name:'Recorded action markers'}));
   const markers=screen.getAllByRole('button',{name:/^Open \d+ available action records/});
   expect(markers).toHaveLength(1);expect(markers[0].style.left).toBe('4%');
+});
+
+test('router-centered zone layouts require recorded links and retain the whole zone inventory',()=>{
+  const hosts=[{id:'ROUTER',subnet:'z',router:true},...['n1','n2','n3','n4'].map(id=>({id,subnet:'z'}))];
+  const zones=[{id:'z',label:'Recorded network zone'}],size={width:580,height:430};
+  const linked=networkLayout(hosts,zones,size,[{source:'ROUTER',target:'n2'}]);
+  const center=linked.cells[0];
+  expect(linked.positions.get('ROUTER')).toEqual({x:center.x+center.width/2,y:center.y+center.height/2});
+  expect(networkLayout(hosts,zones,size).positions.get('ROUTER')).not.toEqual(linked.positions.get('ROUTER'));
+  expect([...linked.positions.keys()].sort()).toEqual(hosts.map(h=>h.id).sort());
 });

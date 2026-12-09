@@ -44,7 +44,7 @@ export function InspectorRecordLinks({frame,view,actor,onNavigate,compact=false}
     return target?<button type="button" className="record-link" key={family} onClick={()=>onNavigate(target)} aria-label={`Open ${label.toLowerCase()} for ${actor} (${target.keys.length} available records)`}>{compact?`${label} (${target.keys.length})`:`${label} · ${target.keys.length} available`}</button>:<p className={compact?'sr-only':undefined} key={family}>{label}: {actorAvailability(frame,view,actor,family)}</p>;
   })}<p className={compact?'sr-only':'field-hint'}>Exact worker/recipient matches in this saved frame; not complete history. Researcher message links include all recorded statuses addressed to this recipient; private links use only this worker’s available inbox.</p></nav>;
 }
-export function EvidenceCitations({ids,compact=false}:{ids:unknown;compact?:boolean}) {
+export function EvidenceCitations({ids,compact=false,returnTo}:{ids:unknown;compact?:boolean;returnTo?:NavigationTarget['returnTo']}) {
   const nav=useRecordNavigation();
   if(!Array.isArray(ids))return <small>Evidence citations: Not recorded</small>;
   if(compact){
@@ -56,14 +56,14 @@ export function EvidenceCitations({ids,compact=false}:{ids:unknown;compact?:bool
       <ul aria-label="Linked evidence">{citations.filter(c=>c.target).map(({id,target},i)=>{
         const kinds=[...new Set(available.filter(r=>r.evidence_id===id).map(r=>r.kind))];
         const label=kinds.length===1?kinds[0].replaceAll('_',' '):'Evidence';
-        return <li key={i}><button type="button" className="record-link" title={String(id)} aria-label={`Open evidence ${id} (${target!.keys.length} available records)`} onClick={()=>nav!.navigate(target!)}>{label} · {target!.keys.length} matching records</button></li>;
+        return <li key={i}><button type="button" className="record-link" title={String(id)} aria-label={`Open evidence ${id} (${target!.keys.length} available records)`} onClick={()=>nav!.navigate({...target!,returnTo})}>{label} · {target!.keys.length} matching records</button></li>;
       })}</ul>
       {!!ids.length&&<details className="citation-technical"><summary>{unmatched.length?`${unmatched.length} unresolved citations · `:''}Citation IDs & availability</summary><ul aria-label="Recorded evidence citations">{citations.map(({id,target},i)=><li key={i}><span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · {target?`${target.keys.length} exact matching records`:'no matching research record in this view'}</span></li>)}</ul></details>}
     </div>;
   }
   return <div className="evidence-citations"><span>Recorded citations: </span>{!ids.length?<span>None recorded</span>:<ul aria-label="Recorded evidence citations">{ids.map((id,i)=>{
     const target=nav?citationTarget(nav.frame,nav.view,id):null;
-    return <li key={i}>{target?<button type="button" className="record-link" aria-label={`Open evidence ${id} (${target.keys.length} available records)`} onClick={()=>nav!.navigate(target)}>{String(id)} · {target.keys.length} matching records</button>:<span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · no matching research record in this view</span>}</li>;
+    return <li key={i}>{target?<button type="button" className="record-link" aria-label={`Open evidence ${id} (${target.keys.length} available records)`} onClick={()=>nav!.navigate({...target,returnTo})}>{String(id)} · {target.keys.length} matching records</button>:<span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · no matching research record in this view</span>}</li>;
   })}</ul>}</div>;
 }
 // Runs once per explicit request AFTER its tab mounts. No timer, scrolling animation,
@@ -77,6 +77,12 @@ export function useNavigationFocus(active:number,setActive:(n:number)=>void) {
     if(!element?.isConnected)return;
     for(const key of request.keys){const row=nav.elements.current.get(key);if(row instanceof HTMLDetailsElement)row.open=true;}
     handled.current=request.nonce;
-    element.scrollIntoView?.({block:'nearest',behavior:'auto'});element.focus({preventScroll:true});
+    const panel=element.closest<HTMLElement>('[role=tabpanel]');
+    if(panel&&['auto','scroll'].includes(getComputedStyle(panel).overflowY)){
+      // Keep the map and replay strip in place when the Case File scrolls.
+      const area=panel.getBoundingClientRect(),row=element.getBoundingClientRect();
+      if(row.top<area.top||row.bottom>area.bottom)panel.scrollTop+=row.top-area.top-8;
+    }else element.scrollIntoView?.({block:'nearest',behavior:'auto'});
+    element.focus({preventScroll:true});
   },[nav?.request,active,setActive,nav?.elements]);
 }

@@ -1,17 +1,20 @@
 import type {Frame} from './types';
 import {projectMission} from './missionProjection';
-export default function MissionEvidence({frame,view}:{frame:Frame|null;view:string}) {
+import {agentName} from './language';
+import {includesActor} from './laboratory/caseScope';
+export default function MissionEvidence({frame,view,focus}:{frame:Frame|null;view:string;focus?:string|null}) {
   if(!frame || !['enterprise_cc4','enterprise_cc4_research'].includes(frame.engine_profile??''))return null;
-  const data=projectMission(frame,view);
+  if(focus&&!includesActor(focus,view,focus))return <p>Mission records for this agent are outside the current knowledge lens.</p>;
+  const data=projectMission(frame,focus??view);
   const mission=data.progress;
-  return <section className="mission-evidence"><div className="panel-heading"><h2>Mission progress at step {frame.tick}</h2><span>{view==='truth'?'Access confirmed by the simulator':'Only this agent’s access'}</span></div>
+  return <section className="mission-evidence"><div className="panel-heading"><h2>Mission progress at step {frame.tick}</h2><span>{focus?agentName(focus)+' · own recorded access':view==='truth'?'Access confirmed by the simulator':'Only this agent’s access'}</span></div>
     {mission && <><div className="mission-summary"><strong>{mission.status.replaceAll('_',' ')}</strong><span>Final hold {mission.hold_ticks} / {mission.required_hold_ticks} steps</span><span>{mission.deadline_tick===null?'No mission deadline':`Deadline t${mission.deadline_tick} · ${mission.remaining_ticks} steps remaining`}</span><span>{mission.reset_count} final-hold resets</span></div><progress aria-label="Confirmed mission hold" max={mission.required_hold_ticks} value={mission.hold_ticks}/>
       {mission.failure && <p className="error-text">{mission.failure.reason.replaceAll('_',' ')} at t{mission.failure.tick}{mission.failure.objective?` · ${mission.failure.objective}`:''}</p>}
       <div className="mission-objectives">{mission.objectives.map(o=><article key={o.id}><h3>{o.id} <span>{o.status.replaceAll('_',' ')}</span></h3><p>Targets: {o.targets.join(', ')}</p>{!!o.requires_privileged_hosts.length && <p>Requires current administrator access: {o.requires_privileged_hosts.join(', ')}</p>}<p>Consecutive hold {o.hold_ticks} / {o.required_hold_ticks} · best {o.best_hold_ticks} · resets {o.reset_count}{o.deadline_tick!==null?` · deadline t${o.deadline_tick}`:''}</p>{!!o.missing_targets.length && <p className="field-hint">Missing target access: {o.missing_targets.join(', ')}</p>}{!!o.missing_prerequisites.length && <p className="field-hint">Missing prerequisite access: {o.missing_prerequisites.join(', ')}</p>}</article>)}</div>
       {!!mission.events.length && <details><summary>Mission events this step ({mission.events.length})</summary><pre>{JSON.stringify(mission.events,null,2)}</pre></details>}
       <p className="field-hint">The simulator checks actual access after each step, including any defender response. Losing required access resets the stage counter. You choose how many steps access must last.</p>
     </>}
-    {data.mode==='private' && <div className="mission-objectives"><p>This view shows only this agent’s administrator access. It cannot confirm what the rest of the team has achieved.</p>{data.requirements?.target_names.map(h=><p key={h}>{h} · {data.owned.includes(h)?'this agent has administrator access':'this agent has no administrator access'}</p>)}<details><summary>Public mission requirements</summary><pre>{JSON.stringify(data.requirements,null,2)}</pre></details></div>}
+    {data.mode==='private' && <div className="mission-objectives"><p>This section shows only this agent’s recorded administrator access. It cannot confirm what the rest of the team has achieved.</p>{!data.requirements&&<p>Personal mission requirements not recorded.</p>}{data.requirements?.target_names.map(h=><p key={h}>{h} · {data.owned.includes(h)?'this agent has administrator access':'this agent has no administrator access'}</p>)}<details><summary>Public mission requirements</summary><pre>{JSON.stringify(data.requirements,null,2)}</pre></details></div>}
     {data.mode==='truth' && !mission && <p className="field-hint">This older frame has no saved sustained-mission state.</p>}
   </section>;
 }

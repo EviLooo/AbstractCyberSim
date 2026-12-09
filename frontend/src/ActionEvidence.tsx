@@ -3,14 +3,16 @@ import {EvidenceCitations,RecordRow} from './InvestigationNavigation';
 import {recordKey} from './investigationNavigationProjection';
 import type { Frame,Action } from './types';
 import {actionName,actionOutcome} from './laboratory/presentation';
+import {includesActor} from './laboratory/caseScope';
 
-export default function ActionEvidence({ frame, view="truth",onSelectAction,selectedAction }: { frame: Frame | null;view?:string;onSelectAction?:(action:Action,index:number)=>void;selectedAction?:number|null }) {
-  const actions = frame?.actions.map((a,i)=>({a,i})).filter(({a})=>view==='truth'||a.actor===view) ?? [];
+export default function ActionEvidence({ frame, view="truth",focus,onSelectAction,selectedAction }: { frame: Frame | null;view?:string;focus?:string|null;onSelectAction?:(action:Action,index:number)=>void;selectedAction?:number|null }) {
+  const actions = (frame?.actions??[]).map((a,i)=>({a,i})).filter(({a})=>includesActor(a.actor,view,focus));
+  const deferred=frame?.suppressed_proposals?.filter(p=>includesActor(p.actor,view,focus))??[];
   return <section className="actions-panel"><div className="panel-heading"><h2>Actions<span className="sr-only"> at step {frame?.tick ?? '—'}</span></h2><span>Recorded proposals and outcomes</span></div>
     <table><thead><tr><th>Worker / tick</th><th>Recorded proposal</th><th>Validation / outcome</th></tr></thead><tbody>{actions.map(({a,i}) => <RecordRow key={i} record={recordKey('action',i)} label={`Action for ${a.actor}`}>
       <td className="r4-action-actor">{agentName(a.actor)}</td>
       <td className="r4-action-content"><strong>{onSelectAction?<button type="button" className="record-link r4-action-select" aria-pressed={selectedAction===i} aria-label={`Select action for ${agentName(a.actor)}: ${actionName(a.proposal.action)} · ${a.proposal.target||'target not recorded'}`} onClick={()=>onSelectAction(a,i)}>{actionName(a.proposal.action)}</button>:actionName(a.proposal.action)}</strong><small className="mono">Target: {a.proposal.target || '—'}</small>
-        <EvidenceCitations ids={a.proposal.basis_evidence_ids} compact/>
+        <EvidenceCitations ids={a.proposal.basis_evidence_ids} compact returnTo={{tab:0,key:recordKey('action',i)}}/>
         <details className="action-technical"><summary>Action details</summary>
         <small>{agentName(a.actor)} · {a.actor}</small><small>Frame tick {frame?.tick}</small><small>Saved action: {a.proposal.action}</small>
         <div className="r4-validation-fields"><small>Gateway validation</small><strong>{a.valid === true ? 'Accepted' : a.valid === false ? 'Rejected' : 'Not recorded'}</strong>
@@ -29,6 +31,6 @@ export default function ActionEvidence({ frame, view="truth",onSelectAction,sele
       </td>
       <td className="r4-action-outcome"><span className={'r4-outcome '+(a.valid===false?'rejected':a.outcome)}>{actionOutcome(a)}</span></td>
     </RecordRow>)}{!actions.length && <tr><td colSpan={3} className="empty-cell">{frame ? 'No recorded actions for this view at this tick.' : 'No saved frame loaded.'}</td></tr>}</tbody></table>
-    {!!frame?.suppressed_proposals?.filter(p=>view==='truth'||p.actor===view).length && <details className="suppressed-actions"><summary>Proposals deferred by team tool capacity</summary><pre>{JSON.stringify(frame.suppressed_proposals.filter(p=>view==='truth'||p.actor===view),null,2)}</pre></details>}
+    {!!deferred.length && <details className="suppressed-actions"><summary>Proposals deferred by team tool capacity</summary><pre>{JSON.stringify(deferred,null,2)}</pre></details>}
   </section>;
 }

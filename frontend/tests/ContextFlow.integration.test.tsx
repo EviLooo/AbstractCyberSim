@@ -75,11 +75,11 @@ test('private address-only context label never exposes the hidden hostname',asyn
   expect(context().textContent).toContain('10.0.0.1');expect(context().textContent).not.toContain(OWN_HOST);
 });
 
-test('rapid tick responses cannot regress loaded context; pending panels hide old data and preserve canvas camera',async()=>{
-  fixture.frame.actions[0].proposal.rationale='OLD_FRAME_ACTION_CANARY';await mount();chooseHost(OWN_HOST);
+test('rapid tick responses cannot regress loaded context; keeps the committed snapshot visible and preserves canvas camera',async()=>{
+  fixture.frame.actions[0].proposal.rationale='OLD_FRAME_ACTION_CANARY';await mount();chooseHost(OWN_HOST);fireEvent.click(screen.getByRole('tab',{name:'Actions & decisions'}));
   const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.8);core.pan({x:42,y:19});});
-  defer=true;const one=await tick(1);expect(context().textContent).toContain('Loading requested step 1');expect(context().textContent).toContain('No saved frame loaded');
-  expect(screen.queryByText('Recorded reason: OLD_FRAME_ACTION_CANARY')).toBeNull();expect(screen.queryByRole('combobox',{name:'Inspect node'})).toBeNull();expect(core.destroyed()).toBe(false);
+  defer=true;const one=await tick(1);expect(context().textContent).toContain('Loading requested step 1');expect(context().textContent).toContain('Showing saved step 4');
+  expect(screen.getByText('Recorded reason: OLD_FRAME_ACTION_CANARY')).toBeTruthy();expect(screen.getByRole('combobox',{name:'Inspect node'})).toBeTruthy();expect(core.destroyed()).toBe(false);
   const two=await tick(2);await finish(two,2,'LATEST_FRAME_CANARY');expect(context().textContent).toContain('Viewing step 2');
   expect(renderer.cores.at(-1)!.zoom()).toBeCloseTo(.8);expect(renderer.cores.at(-1)!.pan()).toEqual({x:42,y:19});
   await finish(one,1,'STALE_FRAME_CANARY');expect(context().textContent).toContain('Viewing step 2');expect(document.body.textContent).not.toContain('STALE_FRAME_CANARY');
@@ -106,7 +106,7 @@ test('rapid run changes and same-run reopen reject obsolete responses and preser
 test('latest failure and mismatched tick show unavailable state; obsolete failure cannot erase newer success',async()=>{
   await mount();defer=true;const one=await tick(1);const two=await tick(2);await finish(two);await finish(one,1,'OLD_FAILURE',404);
   expect(screen.queryByRole('alert')).toBeNull();expect(context().textContent).toContain('Viewing step 2');
-  const three=await tick(3);await finish(three,3,'Requested frame missing',404);expect(screen.getByRole('alert').textContent).toContain('Requested frame missing');expect(context().textContent).toContain('No saved frame loaded');
+  const three=await tick(3);await finish(three,3,'Requested frame missing',404);expect(screen.getByRole('alert').textContent).toContain('Requested frame missing');expect(context().textContent).toContain('Showing saved step 2');
   const zero=await tick(0);await finish(zero,4);expect(screen.getByRole('alert').textContent).toContain('does not match');expect(context().textContent).not.toContain('Viewing step 4');
 });
 
@@ -117,9 +117,9 @@ test('restored URL private actor is not replaced while loading; metadata polling
   const requests=frameRequests;runs=runs.map(r=>({...r,tick:8}));await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(frameRequests).toBe(requests);expect(context().textContent).toContain('Viewing step 2');expect(window.location.search).toContain('selection=Red_1');
 });
 
-test('latest polling hides the previous frame until accepted; absent private actor fallback waits for current frame',async()=>{
+test('latest polling retains the last committed frame until accepted; absent private actor fallback waits for current frame',async()=>{
   await mount();fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_1'}});defer=true;runs=runs.map(r=>({...r,tick:5}));
-  await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(context().textContent).toContain('No saved frame loaded');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(context().textContent).toContain('Showing saved step 4');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');
   const p=pending.at(-1)!;delete fixture.frame.private_views.Red_1;await finish(p,5);expect(context().textContent).toContain('Viewing step 5');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_0');expect(context().textContent).toContain('No entity selected');
 });
 
@@ -133,7 +133,7 @@ test('Latest invalidates pending replay and displays actual loaded tick, not a f
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:/^Latest$/}));});
   const latest=pending.at(-1)!;expect(latest.tick).toBe(4);
   expect(context().textContent).toContain('Loading latest saved frame');
-  expect(screen.getByText('Waiting for the requested saved message records.')).toBeTruthy();
+  expect(screen.getByRole('heading',{name:'Message transport'})).toBeTruthy();expect(context().textContent).toContain('Showing saved step 4');
   await finish(latest);await finish(historical,1,'OBSOLETE_REPLAY');
   expect(context().textContent).toContain('Viewing step 4');expect(context().textContent).toContain('Viewing step 4 of 4');
   expect(window.location.search).not.toContain('tick=');expect(document.body.textContent).not.toContain('OBSOLETE_REPLAY');
@@ -202,7 +202,7 @@ test('F-SA-02 t4 to t1 replay clears an undiscovered private host, URL and empty
   await mount();fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});chooseHost(OBSERVED_HOST);
   const core=renderer.cores.at(-1)!;act(()=>{core.zoom(.7);core.pan({x:17,y:29});});
   defer=true;const historical=await tick(1);
-  expect(window.location.search).toContain(`selection=${OBSERVED_HOST}`);expect(context().textContent).toContain('Selection awaiting saved frame');
+  expect(window.location.search).toContain(`selection=${OBSERVED_HOST}`);expect(context().textContent).toContain('Selected '+OBSERVED_HOST);
   expect(core.destroyed()).toBe(false);expect(core.zoom()).toBe(.7);expect(core.pan()).toEqual({x:17,y:29});
   fixture.frame.private_views.Red_0.native.known.hostname=fixture.frame.private_views.Red_0.native.known.hostname.filter(h=>h!==OBSERVED_HOST);
   fixture.frame.private_views.Red_0.native.known.ip_address=fixture.frame.private_views.Red_0.native.known.ip_address.filter(ip=>ip!=='10.0.0.2');
@@ -255,4 +255,26 @@ test('F-SA-02 restored coordinator selection waits for run metadata before valid
   const metadata=runReads.at(-1)!;await act(async()=>{metadata(response(runs));});
   expect(context().textContent).toContain('Selected Coordinator');expect(window.location.search).toContain('selection=Coordinator');
   expect(screen.getByRole('button',{name:'Organization'}).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('slow playback waits for each committed frame; failed steps keep the accepted view and can be retried',async()=>{
+  await mount();
+  defer=true;
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  const zero=pending.at(-1)!;
+  expect(zero.tick).toBe(0);
+  const count=frameRequests;
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1250);});
+  expect(frameRequests).toBe(count);
+  expect(context().textContent).toContain('Showing saved step 4');
+  await finish(zero);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
+  const one=pending.at(-1)!;expect(one.tick).toBe(1);
+  await finish(one,1,'Saved replay frame unavailable',404);
+  expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();
+  expect(context().textContent).toContain('Showing saved step 0');
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Retry saved step 1'}));});
+  expect(pending.at(-1)).not.toBe(one);await finish(pending.at(-1)!);
+  expect(context().textContent).toContain('Viewing step 1');
+  expect(document.querySelector('.workbench-map .graph')).toBeTruthy();
 });

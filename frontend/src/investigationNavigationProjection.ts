@@ -1,8 +1,9 @@
 import type { Frame } from './types';
 import { projectDecisions } from './decisionProjection';
+import { indexedMessages } from './laboratory/caseScope';
 export type RecordFamily='decision'|'action'|'inbox'|'research';
 export type NavigationRecord={key:string;family:RecordFamily;actor:string;evidenceId?:string};
-export type NavigationTarget={tab:0|1|2;keys:string[];explanation:string};
+export type NavigationTarget={tab:0|1|2;keys:string[];explanation:string;citationId?:string;returnTo?:{tab:0|1;key:string}};
 export const recordKey=(family:RecordFamily,index:number,ownerIndex?:number)=>`${family}-${ownerIndex??'frame'}-${index}`;
 // Only current saved-frame records with an existing typed destination renderer.
 // ResearchRecord IDs are one-to-many. Host/belief/raw JSON occurrences are not destinations.
@@ -13,10 +14,7 @@ export function navigationRecords(frame:Frame|null,view:string):NavigationRecord
   if(frame.diagnostics)Object.entries(projectDecisions(frame,view).decisions).forEach(([actor,d],i)=>{
     if(d.actor===actor)rows.push({key:recordKey('decision',i),family:'decision',actor});
   });
-  const messages=view==='truth'?frame.messages:frame.private_views[view]?.inbox;
-  (Array.isArray(messages)?messages:[]).forEach((m,i)=>{
-    if(view==='truth'||m.recipient===view)rows.push({key:recordKey('inbox',i),family:'inbox',actor:m.recipient});
-  });
+  (indexedMessages(frame,view)??[]).forEach(({message:m,index})=>rows.push({key:recordKey('inbox',index),family:'inbox',actor:m.recipient}));
   if(frame.engine_profile==='enterprise_cc4_research')Object.entries(frame.private_views).filter(([actor])=>view==='truth'||actor===view).forEach(([actor,data],owner)=>{
     (data.research_evidence??[]).forEach((r,i)=>rows.push({key:recordKey('research',i,owner),family:'research',actor,evidenceId:r.evidence_id}));
   });
@@ -30,7 +28,7 @@ export function actorTarget(frame:Frame|null,view:string,actor:string,family:Rec
 export function citationTarget(frame:Frame|null,view:string,id:unknown):NavigationTarget|null {
   if(typeof id!=='string'||!id.length)return null;
   const keys=navigationRecords(frame,view).filter(r=>r.family==='research'&&r.evidenceId===id).map(r=>r.key);
-  return keys.length?{tab:2,keys,explanation:`Opened ${keys.length} available research records with exact evidence ID ${id}. This is a recorded citation, not a causal inference.`}:null;
+  return keys.length?{tab:2,keys,citationId:id,explanation:`Opened ${keys.length} available research records with exact evidence ID ${id}. This is a recorded citation, not a causal inference.`}:null;
 }
 export function actorAvailability(frame:Frame,view:string,actor:string,family:RecordFamily):string {
   const data=frame.private_views[actor];

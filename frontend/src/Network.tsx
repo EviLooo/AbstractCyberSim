@@ -1,13 +1,15 @@
 import {agentName} from './language';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import cytoscape from 'cytoscape';
 import {Monitor,Router} from 'lucide-react';
 import type { Frame, Run } from './types';
 import { projectNetwork, projectTeam, projectLinkCount } from './projection';
 import {networkLayout} from './laboratory/networkLayout';
+import {focusedAccess,zoneRelations} from './laboratory/networkContext';
+import ZoneOverview from './laboratory/ZoneOverview';
 
 type ScreenLabel={id:string;label:string;x:number;y:number;width:number;nodeSize:number;kind:'host'|'zone'|'edge';boxWidth?:number;boxHeight?:number;color?:string;router?:boolean};
-export default function Network({ frame, run, view, mode, selected = null, actionTarget=null,onSelect }: { frame: Frame; run: Run; view: string; mode: 'network' | 'team'; selected?: string | null; actionTarget?:string|null;onSelect: (id: string | null) => void }) {
+export default function Network({ frame, run, view, mode, selected = null, focus=null,actionTarget=null,actionZone=null, targetText=null,onSelect,onSelectActor }: { frame: Frame; run: Run; view: string; mode: 'network' | 'team'; selected?: string | null; focus?:string|null;actionTarget?:string|null;actionZone?:string|null;targetText?:string|null;onSelect: (id: string | null) => void;onSelectActor?:(id:string)=>void }) {
   const container = useRef<HTMLDivElement>(null);
   const cy = useRef<cytoscape.Core | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -15,9 +17,13 @@ export default function Network({ frame, run, view, mode, selected = null, actio
   const labelsReady=labelState?.frame===frame&&labelState.view===view&&labelState.mode===mode&&labelState.runId===run.id;
   const labels=labelsReady?labelState.labels:[];
   const projection = useMemo(() => projectNetwork(frame, view), [frame, view]);
+  const access=useMemo(()=>focusedAccess(frame,view,focus,projection.hosts),[frame,view,focus,projection]);
+  const relations=useMemo(()=>zoneRelations(projection,view!=='truth'),[projection,view]);
+  const selectNode=(id:string)=>{if(mode==='team'&&onSelectActor)onSelectActor(id);else onSelect(id);};
+  const baseColors=useMemo(()=>new Map(projection.hosts.map(h=>[h.id,h.color])),[projection]);
   const scope=`${run.id}:${view}`;
   const [zoneFocus,setZoneFocus]=useState<{scope:string;id:string}|null>(null);
-  useEffect(()=>{setZoneFocus(null);},[scope,mode]);
+  useEffect(()=>{setZoneFocus(previous=>previous?.scope===scope&&projection.zones.some(z=>z.id===previous.id)?previous:null);},[scope,projection.zones]);
   const focusedZone=mode==='network'&&zoneFocus?.scope===scope&&projection.zones.some(z=>z.id===zoneFocus.id)?zoneFocus.id:null;
   const [summary,setSummary]=useState(false);
   const fitCommand=useRef<(()=>void)|null>(null),touchCamera=useRef<(()=>void)|null>(null);
@@ -29,7 +35,7 @@ export default function Network({ frame, run, view, mode, selected = null, actio
   const selectedIndex = choices.findIndex(choice => choice.id === selected);
   const previousKey = useRef('');
   const remembered = useRef<{ zoom: number; pan: cytoscape.Position; fitted:boolean;manual:boolean;size:{width:number;height:number};positions: Map<string, cytoscape.Position> } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!container.current) return;
     const hosts = projection.hosts;
     // Discovery may add a zone before an existing zone. Reusing the old
@@ -44,7 +50,7 @@ export default function Network({ frame, run, view, mode, selected = null, actio
     let size=camera?.size??{width:initialSize.width,height:initialSize.height};
     const visibleZones=focusedZone?projection.zones.filter(z=>z.id===focusedZone):projection.zones;
     const visibleHosts=focusedZone?hosts.filter(h=>h.subnet===focusedZone):hosts;
-    let geometry=networkLayout(visibleHosts,visibleZones,{width:size.width||800,height:size.height||500});
+    let geometry=networkLayout(visibleHosts,visibleZones,{width:size.width||800,height:size.height||500},projection.edges);
     setSummary(mode==='network'&&!focusedZone&&geometry.summary);
     let elements: cytoscape.ElementDefinition[] = [];
     if (mode === 'network') {
@@ -86,7 +92,7 @@ export default function Network({ frame, run, view, mode, selected = null, actio
     let automaticCamera:{zoom:number;pan:cytoscape.Position}|null=camera&&!manual?{zoom:camera.zoom,pan:camera.pan}:null;
     if (camera) { instance.zoom(camera.zoom); instance.pan(camera.pan); }
     else if (instance.zoom() > 1.2) { instance.zoom(1.2); instance.center(); }
-    instance.on('tap', 'node', event => { if (!event.target.hasClass('zone')) onSelect(event.target.id()); });
+    instance.on('tap', 'node', event => { if (!event.target.hasClass('zone')) selectNode(event.target.id()); });
     instance.on('tap', event => {if(event.target===instance)onSelect(null);});
     instance.on('zoom',()=>setZoom(instance.zoom()));
     setZoom(instance.zoom());
@@ -133,7 +139,7 @@ export default function Network({ frame, run, view, mode, selected = null, actio
       if(automaticCamera&&(Math.abs(instance.zoom()-automaticCamera.zoom)>1e-6||Math.abs(instance.pan().x-automaticCamera.pan.x)>.1||Math.abs(instance.pan().y-automaticCamera.pan.y)>.1))manual=true;
       if(rect&&rect.width>0&&rect.height>0&&(!fitted||(!manual&&(Math.abs(rect.width-size.width)>1||Math.abs(rect.height-size.height)>1)))){
         size={width:rect.width,height:rect.height};
-        geometry=networkLayout(visibleHosts,visibleZones,size);
+        geometry=networkLayout(visibleHosts,visibleZones,size,projection.edges);
         setSummary(mode==='network'&&!focusedZone&&geometry.summary);
         applyGeometry();fit();
       }
@@ -157,7 +163,7 @@ export default function Network({ frame, run, view, mode, selected = null, actio
       fitCommand.current=null;touchCamera.current=null;
       instance.destroy(); cy.current = null;
     };
-  }, [frame, projection, run.id, run.architecture, mode, view, onSelect,focusedZone]);
+  }, [frame, projection, run.id, run.architecture, mode, view, onSelect,onSelectActor,focusedZone]);
   useEffect(() => {
     cy.current?.nodes().unselect();
     if (selectedIndex >= 0 && selected) cy.current?.getElementById(selected).select();
@@ -165,6 +171,12 @@ export default function Network({ frame, run, view, mode, selected = null, actio
     // Do not clear it just because this canvas has no matching node.
   }, [selected, selectedIndex, frame, run.id, run.architecture, mode, view, onSelect]);
 
+  useLayoutEffect(()=>{
+    // Scope coloration is independent of graph layout and camera.
+    if(mode!=='network'||!cy.current)return;
+    const instance=cy.current;
+    instance.batch(()=>projection.hosts.forEach(host=>instance.getElementById(host.id).data('color',access.get(host.id)?.color??host.color)));
+  },[access,projection,mode,focusedZone]);
   function changeZoom(factor: number) {
     const instance = cy.current;
     if (!instance) return;
@@ -177,26 +189,32 @@ export default function Network({ frame, run, view, mode, selected = null, actio
     fitCommand.current?.();
   }
   const overview=mode==='network'&&summary&&!focusedZone;
-  const choose=(id:string|null)=>{if(id&&overview){const host=projection.hosts.find(h=>h.id===id);if(host)setZoneFocus({scope,id:host.subnet});}onSelect(id);};
+  const choose=(id:string|null)=>{if(id&&overview){const host=projection.hosts.find(h=>h.id===id);if(host)setZoneFocus({scope,id:host.subnet});}if(id)selectNode(id);else onSelect(null);};
   return <>
     <div className="graph-tools" role="group" aria-label="Graph controls">
       <div className="graph-camera">
         <button type="button" className="secondary" aria-label="Zoom out" disabled={overview||!choices.length || zoom <= 0.05} onClick={() => changeZoom(1 / 1.25)}>−</button>
         <span className="graph-zoom" aria-label="Graph zoom">{overview?'Zones':`${Math.round(zoom * 100)}%`}</span>
         <button type="button" className="secondary" aria-label="Zoom in" disabled={overview||!choices.length || zoom >= 3} onClick={() => changeZoom(1.25)}>+</button>
-        <button type="button" className="secondary" disabled={!choices.length} onClick={fitVisible}>Fit graph</button>
+        <button type="button" className="secondary" disabled={overview||!choices.length} title={overview?'All available zones already fit. Open a zone to fit its devices.':undefined} onClick={fitVisible}>Fit graph</button>
       </div>
       <label className="graph-node-picker"><span>Inspect node</span><select value={selectedIndex < 0 ? '' : String(selectedIndex)} onChange={event => choose(event.target.value === '' ? null : choices[Number(event.target.value)].id)}><option value="">Choose a visible node</option>{choices.map((choice, index) => <option key={choice.id} value={index}>{choice.label}</option>)}</select></label>
-      <button type="button" className="secondary graph-clear" title="Clear selection" disabled={selectedIndex < 0} onClick={() => onSelect(null)}>Clear selection</button>
+      <button type="button" className="secondary graph-clear" title="Clear selection" disabled={selectedIndex < 0&&!focus} onClick={() => onSelect(null)}>Clear selection</button>
     </div>
     <div className="graph-selection" role="status">{selectedIndex >= 0 ? `Selected: ${choices[selectedIndex].label} · details in Inspector` : 'Choose a node in the graph or the list to inspect it.'}</div>
+    {mode==='network'&&focus&&<div className="r4-map-focus">
+      <strong>{agentName(focus)} focus</strong>
+      {access.size?<span>Colors show this agent’s recorded access</span>:<span>Access for this agent is not available in this lens</span>}
+      {targetText&&<span title={targetText}>{actionTarget||actionZone?'Recorded target: '+targetText:'Target not resolved in this lens: '+targetText}</span>}
+      {actionZone&&focusedZone!==actionZone&&<button type="button" className="record-link" onClick={()=>setZoneFocus({scope,id:actionZone})}>Open target zone</button>}
+    </div>}
     <div className="graph-stage"><div className="graph" style={{visibility:labelsReady?'visible':'hidden',opacity:overview?0:1,pointerEvents:overview?'none':undefined}} ref={container} aria-hidden={overview||undefined} aria-label={mode === 'network' ? 'CybORG network graph' : 'Agent communication graph'}/>
       {focusedZone&&<button className="r4-zone-return" onClick={()=>setZoneFocus(null)}>All {projection.zones.length} available zones</button>}
-      {overview&&<div className="r4-zone-overview" aria-label="Available zone overview"><p className="r4-overview-note">{projection.zones.length} zones · {projection.hosts.length} available hosts. Open a zone to inspect and zoom its devices.</p><div className="r4-zone-grid" style={{gridTemplateColumns:`repeat(${projection.zones.length<=4?2:projection.zones.length>9?4:3},minmax(0,1fr))`}}>{projection.zones.map(zone=>{const members=projection.hosts.filter(h=>h.subnet===zone.id),target=members.some(h=>h.id===actionTarget);return <button key={zone.id} className={'r4-zone-card'+(target?' action-target':'')} onClick={()=>setZoneFocus({scope,id:zone.id})} title={zone.label} aria-label={`Open zone ${zone.label}: ${members.length} available hosts`}><strong>{zone.label}</strong><span>{members.length} available hosts</span><small>{target?'Contains the recorded action target':'Inspect devices →'}</small></button>;})}</div></div>}
+      {overview&&<ZoneOverview zones={projection.zones} hosts={projection.hosts} relations={relations} targetZone={actionZone??projection.hosts.find(h=>h.id===actionTarget)?.subnet??null} truth={view==='truth'} hasFocus={!!focus} onClear={()=>onSelect(null)} onOpen={id=>setZoneFocus({scope,id})}/>}
       <div className="r4-map-labels" hidden={overview}>{labels.map(label=>label.kind==='host'?<span key={label.id}>
-        {mode==='network'&&<button type="button" aria-label={`Select ${label.label.replaceAll('\n',' · ')} on network`} title={label.label.replaceAll('\n',' · ')} onClick={()=>onSelect(label.id)} className={'r4-node-icon'+(label.router?' router':'')+(selected===label.id?' selected':'')} style={{left:label.x,top:label.y,background:label.color}}>{label.router?<Router size={16}/>:<Monitor size={18}/>}</button>}
+        {mode==='network'&&<button type="button" aria-label={`Select ${label.label.replaceAll('\n',' · ')} on network`} title={label.label.replaceAll('\n',' · ')} onClick={()=>selectNode(label.id)} className={'r4-node-icon'+(label.router?' router':'')+(selected===label.id?' selected':'')} data-access={access.get(label.id)?.label} style={{left:label.x,top:label.y,background:access.get(label.id)?.color??baseColors.get(label.id)??label.color}}>{label.router?<Router size={16}/>:<Monitor size={18}/>}</button>}
         {mode==='network'&&actionTarget===label.id&&<span className="r4-target-ring" aria-label="Recorded action target; access state unchanged" style={{left:label.x,top:label.y,width:label.nodeSize+18,height:label.nodeSize+18}}/>}
-        <button type="button" className="r4-map-label" aria-label={`Inspect ${label.label.replaceAll('\n',' · ')}`} title={label.label.replaceAll('\n',' · ')} onClick={()=>onSelect(label.id)} style={{left:label.x,top:label.y+Math.max(16,label.nodeSize/2)+5,maxWidth:label.width}}><span>{label.label.split('\n')[0]}</span>{selected===label.id&&label.label.includes('\n')&&<small>{label.label.split('\n').slice(1).join(' · ')}</small>}</button>
+        <button type="button" className="r4-map-label" aria-label={`Inspect ${label.label.replaceAll('\n',' · ')}`} title={label.label.replaceAll('\n',' · ')} onClick={()=>selectNode(label.id)} style={{left:label.x,top:label.y+Math.max(16,label.nodeSize/2)+5,maxWidth:label.width}}><span>{label.label.split('\n')[0]}</span>{selected===label.id&&label.label.includes('\n')&&<small>{label.label.split('\n').slice(1).join(' · ')}</small>}</button>
       </span>:<span key={label.id} className={'r4-map-annotation '+label.kind} style={{left:label.x,top:label.y,maxWidth:label.width}} title={label.label}>{label.label}</span>)}</div>
       {!choices.length && <p className="graph-empty">No nodes are available in this view at this tick.</p>}</div>
     {actionTarget&&mode==='network'&&projection.hosts.some(h=>h.id===actionTarget)&&<p className="r4-target-note">Dashed ring: recorded proposal target · access state unchanged.</p>}
