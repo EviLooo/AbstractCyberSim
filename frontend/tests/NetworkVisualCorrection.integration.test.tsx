@@ -1,0 +1,136 @@
+import {act,useState} from 'react';
+import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {afterEach,beforeEach,expect,test,vi} from 'vitest';
+import type cytoscape from 'cytoscape';
+import Network from '../src/Network';
+import WorkbenchLayout from '../src/laboratory/WorkbenchLayout';
+import RunOverview from '../src/RunOverview';
+import InvestigationPanel from '../src/InvestigationPanel';
+import ReplayStrip from '../src/laboratory/ReplayStrip';
+import {networkLayout} from '../src/laboratory/networkLayout';
+import {stepLabels,actionTargetLabel} from '../src/laboratory/presentation';
+import {createWorkbenchFixture,OBSERVED_HOST} from './fixtures/workbench.mock';
+import type {Action,Frame,Run} from '../src/types';
+
+const model=vi.hoisted(()=>({cores:[] as cytoscape.Core[]}));
+vi.mock('cytoscape',async original=>{
+  const actual=await original<{default:typeof cytoscape}>();
+  return {default:(options:cytoscape.CytoscapeOptions)=>{
+    const core=actual.default({...options,container:undefined,headless:true,styleEnabled:true});
+    vi.spyOn(core,'fit');model.cores.push(core);return core;
+  }};
+});
+beforeEach(()=>{model.cores.length=0;vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);});
+afterEach(()=>{cleanup();for(const core of model.cores)expect(core.destroyed()).toBe(true);vi.restoreAllMocks();vi.unstubAllGlobals();});
+const current=()=>model.cores.at(-1)!;
+function Harness(props:{frame:Frame;run:Run;view?:string}){const[selected,setSelected]=useState<string|null>(null);return <Network {...props} view={props.view??'truth'} mode="network" selected={selected} onSelect={setSelected}/>;}
+function topology(zones:number,hosts=5){
+  const fixture=createWorkbenchFixture(),frame=structuredClone(fixture.frame),template=frame.truth.hosts[0];
+  frame.truth.subnets=Array.from({length:zones},(_,z)=>({id:`SYNTHETIC-zone-${z}`,cidr:`10.${z}.0.0/24`}));
+  frame.truth.hosts=frame.truth.subnets.flatMap((zone,z)=>Array.from({length:hosts},(_,i)=>({...template,id:`SYNTHETIC-${z}-${i}`,subnet:zone.id,target:false,sessions:[],interfaces:[{'IP Address':`10.${z}.0.${i+1}`}]})));
+  frame.truth.edges=[];return {...fixture,frame};
+}
+test.each([3,4,6,9,12])('%s-zone presentation accounts for every scoped host without collisions',count=>{
+  const fixture=topology(count),zones=fixture.frame.truth.subnets.map(z=>({id:z.id,label:z.id}));
+  const result=networkLayout(fixture.frame.truth.hosts,zones,{width:750,height:500});
+  expect(result.positions.size).toBe(count*5);
+  const values=[...result.positions.values()];
+  expect(new Set(values.map(p=>`${p.x}:${p.y}`)).size).toBe(values.length);
+  for(const p of values){expect(Number.isFinite(p.x)&&Number.isFinite(p.y)).toBe(true);expect(p.x).toBeGreaterThanOrEqual(0);expect(p.y).toBeGreaterThanOrEqual(0);}
+  expect(result.columns).toBe(count<=4?2:count<=9?3:4);
+  if(count>=9)expect(result.summary).toBe(true);
+});
+test('dense overview provides every zone and explicit device drill-down without deleting the scoped model',()=>{
+  const fixture=topology(9);render(<Harness {...fixture}/>);
+  expect(screen.getAllByRole('button',{name:/^Open zone /})).toHaveLength(9);
+  expect(current().nodes().filter(n=>!n.isParent())).toHaveLength(45);
+  fireEvent.click(screen.getAllByRole('button',{name:/^Open zone /})[2]);
+  expect(screen.queryByLabelText('Available zone overview')).toBeNull();
+  expect(screen.getByRole('button',{name:'All 9 available zones'})).toBeTruthy();
+  expect(current().nodes().filter(n=>!n.isParent())).toHaveLength(45);
+  expect(current().nodes().filter(n=>!n.isParent()&&!n.hasClass('outside-zone'))).toHaveLength(5);
+  fireEvent.click(screen.getByRole('button',{name:'All 9 available zones'}));
+  expect(screen.getAllByRole('button',{name:/^Open zone /})).toHaveLength(9);
+});
+test('changing lens clears zone focus and never carries peer hosts or hidden identities into the new model',()=>{
+  const fixture=topology(9),app=render(<Harness {...fixture}/>);
+  fireEvent.click(screen.getAllByRole('button',{name:/^Open zone /})[0]);
+  app.rerender(<Harness {...fixture} view="Red_0"/>);
+  expect(screen.queryByRole('button',{name:'All 9 available zones'})).toBeNull();
+  expect(screen.queryByLabelText('Available zone overview')).toBeNull();
+  expect(document.body.textContent).not.toContain('SYNTHETIC-zone-8');
+  expect(current().getElementById('SYNTHETIC-8-0').length).toBe(0);
+});
+test('settling dimensions refits before interaction; manual camera survives subsequent resize and replay',()=>{
+  let width=520,height=400,notify=()=>{};
+  vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(()=>({x:0,y:0,width,height,top:0,left:0,right:width,bottom:height,toJSON(){return {};}}));
+  vi.stubGlobal('ResizeObserver',class {constructor(callback:()=>void){notify=callback;}observe(){}disconnect(){}});
+  const fixture=createWorkbenchFixture(),app=render(<Harness {...fixture}/>),first=current();
+  expect(first.fit).toHaveBeenCalledTimes(1);
+  act(()=>{width=750;height=500;notify();});expect(first.fit).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button',{name:'Zoom in'}));
+  act(()=>{first.pan({x:51,y:62});width=800;notify();});
+  const zoom=first.zoom(),pan={...first.pan()},positions=first.nodes().toArray().filter(n=>!n.isParent()).map(n=>({...n.position()}));
+  expect(first.fit).toHaveBeenCalledTimes(2);
+  app.rerender(<Harness {...fixture} frame={{...fixture.frame,tick:3}}/>);
+  expect(current().zoom()).toBe(zoom);expect(current().pan()).toEqual(pan);
+  expect(current().nodes().toArray().filter(n=>!n.isParent()).map(n=>({...n.position()}))).toEqual(positions);
+});
+test('workspace uses measured replay and control height rather than a fixed viewport subtraction',()=>{
+  vi.stubGlobal('innerWidth',1440);vi.stubGlobal('innerHeight',1000);
+  vi.stubGlobal('scrollY',0);
+  let notify=()=>{};vi.stubGlobal('ResizeObserver',class {constructor(callback:()=>void){notify=callback;}observe(){}disconnect(){}});
+  vi.stubGlobal('requestAnimationFrame',(callback:FrameRequestCallback)=>{callback(0);return 1;});vi.stubGlobal('cancelAnimationFrame',()=>{});
+  vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(function(this:HTMLElement){const height=this.classList.contains('graph')?480:760,top=210-window.scrollY;return {x:0,y:top,width:700,height,top,left:0,right:700,bottom:top+height,toJSON(){return {};}};});
+  render(<div className="r4-laboratory"><WorkbenchLayout graph={<section className="network-panel"><div className="graph"/><div className="r4-replay"/></section>} inspector={<div/>} investigation={<div/>}/></div>);
+  act(()=>notify());
+  const root=document.querySelector<HTMLElement>('.workbench-layout')!;
+  expect(root.style.getPropertyValue('--r4-map-height')).toBe('490px');
+  expect(root.style.getPropertyValue('--r4-workspace-height')).toBe('770px');
+  act(()=>{vi.stubGlobal('scrollY',80);notify();});
+  expect(root.style.getPropertyValue('--r4-map-height')).toBe('490px');
+  expect(root.style.getPropertyValue('--r4-workspace-height')).toBe('770px');
+});
+test('the accepted current step remains on a 100-step axis without fabricating event records',()=>{
+  for(const tick of [0,1,2,3,4,50,99,100]){const labels=stepLabels(100,tick);expect(labels).toContain(tick);expect(labels.every(n=>n>=0&&n<=100)).toBe(true);expect(new Set(labels).size).toBe(labels.length);}
+  expect(stepLabels(4,3)).toEqual([0,1,2,3,4]);
+});
+test('readable target labels preserve exact IPs and do not resolve an unavailable private hostname',()=>{
+  const fixture=createWorkbenchFixture(),action:Action={actor:'Red_0',proposal:{action:'Probe',target:'10.0.41.194'},valid:true,rejection:null,outcome:'UNKNOWN',native_action:'SYNTHETIC'};
+  action.proposal.target='10.0.41.194';expect(actionTargetLabel(fixture.frame,'truth',action)).toBe('10.0.41.194');
+  action.proposal.target=OBSERVED_HOST;fixture.frame.private_views.Red_0.native.known.hostname=[];
+  expect(actionTargetLabel(fixture.frame,'Red_0',action)).toBe(OBSERVED_HOST);
+});
+test('four-worker rail retains canonical identities, only real coordinators and private objective isolation',()=>{
+  const fixture=createWorkbenchFixture(),frame:Frame=structuredClone(fixture.frame);
+  for(const actor of ['Red_2','Red_3'])frame.private_views[actor]={...structuredClone(frame.private_views.Red_0),actor};
+  frame.objective_workers={Red_0:{objective_id:'SYNTHETIC-goal',status:'assigned',steps:0,note:'SYNTHETIC recorded assignment',objective:{goal:'SYNTHETIC PRIVATE RED0 OBJECTIVE',target:OBSERVED_HOST,scope:[],instructions:'SYNTHETIC instructions',max_steps:null}}};
+  const select=vi.fn(),app=render(<RunOverview frame={frame} view="truth" onSelect={select} rail coordinator/>);
+  expect(screen.getAllByRole('button',{name:/^Agent \d /})).toHaveLength(4);
+  expect(screen.getByRole('button',{name:/^Coordinator/})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:/^Agent 3 /}));expect(select).toHaveBeenCalledWith('Red_2');
+  app.rerender(<RunOverview frame={frame} view="truth" onSelect={select} rail coordinator={false}/>);
+  expect(screen.queryByRole('button',{name:/^Coordinator/})).toBeNull();
+  app.rerender(<RunOverview frame={frame} view="Red_2" onSelect={select} rail coordinator/>);
+  expect(screen.getAllByRole('button',{name:/^Agent \d /})).toHaveLength(1);
+  expect(document.body.textContent).not.toContain('SYNTHETIC PRIVATE RED0 OBJECTIVE');
+  expect(document.body.textContent).toContain('Objective not recorded');
+});
+test('an intentionally opened empty Inspector exposes record shortcuts without removing the existing Inspector',()=>{
+  const fixture=createWorkbenchFixture();
+  render(<InvestigationPanel frame={fixture.frame} view="truth" runId={fixture.run.id} inspector={<aside aria-label="Original Inspector">Original Inspector</aside>}/>);
+  fireEvent.click(screen.getByRole('tab',{name:'Inspector'}));
+  expect(screen.getByRole('complementary',{name:'Original Inspector'})).toBeTruthy();
+  const shortcut=screen.getByRole('navigation',{name:'Available investigation records'});
+  fireEvent.click(shortcut.querySelectorAll('button')[2]);
+  expect(screen.getByRole('tab',{name:'Evidence'}).getAttribute('aria-selected')).toBe('true');
+});
+test('100-step replay identifies the accepted frame and places only its authorized actual markers',()=>{
+  const fixture=createWorkbenchFixture(),frame:Frame=structuredClone(fixture.frame);
+  frame.actions=[{actor:'Red_0',proposal:{action:'Probe',target:OBSERVED_HOST},valid:true,rejection:null,outcome:'UNKNOWN',native_action:'SYNTHETIC'}];
+  render(<ReplayStrip frame={frame} view="Red_0" latest={100} requested={4} pending={false} playing={false} onSeek={vi.fn()} onPause={vi.fn()} onToggle={vi.fn()} onRecords={vi.fn()}/>);
+  expect(screen.getByRole('button',{name:'View saved step 4'}).getAttribute('aria-current')).toBe('step');
+  expect(screen.getByRole('slider',{name:'Replay tick'}).getAttribute('aria-valuetext')).toBe('Loaded step 4 of 100');
+  const markers=screen.getAllByRole('button',{name:/^Open \d+ available action records/});
+  expect(markers).toHaveLength(1);expect(markers[0].style.left).toBe('4%');
+});

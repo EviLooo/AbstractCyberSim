@@ -24,8 +24,23 @@ export function visibleActionTarget(frame:Frame|null,view:string,action:Action|n
   return addresses.length===1?addresses[0].id:null;
 }
 
-export function stepLabels(latest:number):number[] {
+export function stepLabels(latest:number,current?:number):number[] {
   const max=Math.max(0,Math.floor(latest));
-  return max<=8?Array.from({length:max+1},(_,i)=>i):[...new Set(Array.from({length:7},(_,i)=>Math.round(i*max/6)))];
+  if(max<=8)return Array.from({length:max+1},(_,i)=>i);
+  const labels=[...new Set(Array.from({length:7},(_,i)=>Math.round(i*max/6)))];
+  if(current===undefined||!Number.isInteger(current)||current<0||current>max)return labels;
+  return [...new Set([...labels.filter(t=>t===current||Math.abs(t-current)/max>=.07),current])].sort((a,b)=>a-b);
 }
 export const stepPosition=(tick:number,latest:number)=>latest>0?Math.max(0,Math.min(100,tick/latest*100)):0;
+
+// Shorten only an explicitly resolvable saved hostname. Keep IP targets exact.
+export function actionTargetLabel(frame:Frame,view:string,action:Action):string {
+  const target=action.proposal.target;
+  if(!target)return 'Target not recorded';
+  if(!target.includes('_'))return target;
+  const id=visibleActionTarget(frame,view,action),projection=projectNetwork(frame,view);
+  const host=projection.hosts.find(h=>h.id===id);
+  if(!host)return target;
+  const zone=projection.zones.find(z=>z.id===host.subnet)?.label.split(' / ')[0];
+  return `${host.label.replaceAll('\n',' · ')}${zone?' · '+zone:''}`;
+}

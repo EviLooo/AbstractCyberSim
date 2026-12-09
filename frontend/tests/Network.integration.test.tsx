@@ -203,7 +203,9 @@ test.each([3,6,9])('R4 %s-zone layout is balanced and stable across saved steps 
   frame.truth.hosts=frame.truth.subnets.flatMap((zone,z)=>Array.from({length:4},(_,i)=>({...template,id:`R4-Z${z}-H${i}`,subnet:zone.id,target:false,sessions:[],interfaces:[{'IP Address':`10.${z}.0.${i+1}`}]})));
   frame.truth.edges=[];
   const app=render(<Harness frame={frame} run={f.run}/>),columns=zones<=4?2:3;
-  expect(current().getElementById('R4-Z0-H0').position('x')).toBe(current().getElementById(`R4-Z${columns}-H0`).position('x'));
+  // The approved three-zone design centres the final row; larger grids align columns.
+  if(zones===3)expect(current().getElementById('R4-Z2-H0').position('x')).toBeCloseTo((current().getElementById('R4-Z0-H0').position('x')+current().getElementById('R4-Z1-H0').position('x'))/2);
+  else expect(current().getElementById('R4-Z0-H0').position('x')).toBe(current().getElementById(`R4-Z${columns}-H0`).position('x'));
   expect(current().getElementById(`R4-Z${columns}-H0`).position('y')).toBeGreaterThan(current().getElementById('R4-Z0-H0').position('y'));
   act(()=>{current().zoom(.65);current().pan({x:35,y:47});});
   const positions=current().nodes().map(n=>({id:n.id(),parent:n.isParent(),position:{...n.position()}})).filter(n=>!n.parent);
