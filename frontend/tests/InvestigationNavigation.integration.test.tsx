@@ -62,7 +62,7 @@ test('Inspector opens exact actions/decisions without filtering unrelated rows a
 
 test('recipient-based inbox navigation reveals records beyond latest 12, retains other recipients and opens the highlighted details',()=>{
  const f=fixture();const first=f.messages[0];f.messages=Array.from({length:20},(_,i)=>({...first,id:'message-'+i,recipient:i===0?'Red_0':'Red_1',payload:{text:i===0?'OLDEST_INBOX':'UNRELATED_'+i}}));
- render(<Harness frame={f}/>);click(/^Open inbox messages for Red_0/);
+ render(<Harness frame={f}/>);click(/^Open addressed messages for Red_0/);
  expect(screen.getByRole('tab',{name:/^Messages/}).getAttribute('aria-selected')).toBe('true');expect(document.querySelectorAll('.message-row')).toHaveLength(20);expect(targets()).toHaveLength(1);
  expect(targets()[0].textContent).toContain('OLDEST_INBOX');expect((targets()[0] as HTMLDetailsElement).open).toBe(true);expect(document.activeElement).toBe(targets()[0]);expect(document.body.textContent).toContain('UNRELATED_19');
 });
@@ -80,7 +80,7 @@ test('missing/case-mismatched/truncated IDs are plain text; absent actor fields 
  const f=fixture();f.actions[0].proposal.basis_evidence_ids=['ABSENT','TEST-NOTE-RED_0','test-note-Red_1'];Reflect.deleteProperty(f,'decisions');Reflect.deleteProperty(f.private_views.Red_0,'research_evidence');
  render(<Harness frame={f} view="Red_0"/>);
  expect(screen.queryByRole('button',{name:/^Open evidence/})).toBeNull();expect(screen.queryByRole('button',{name:/^Open decisions/})).toBeNull();expect(screen.getByText('Decisions: Not recorded in this view')).toBeTruthy();
- expect(document.body.textContent).toContain('ABSENT · no matching research record in this view');expect(document.body.textContent).not.toContain(PEER_EVIDENCE);
+ expect(document.body.textContent).toContain('ABSENT · no exact match in the loaded step and lens');expect(document.body.textContent).not.toContain(PEER_EVIDENCE);
  expect(screen.queryByRole('button',{name:/^Open available evidence/})).toBeNull();
 });
 

@@ -2,7 +2,21 @@ import {agentName} from './language';
 import type {Frame} from './types';
 
 export default function ObjectiveProgress({frame,view}:{frame:Frame;view:string}) {
-  const workers=frame.objective_workers;
-  if(!workers)return null;
-  return <section className="results-panel" aria-label="Worker objectives"><h3>Worker objectives</h3><table><thead><tr><th>Worker</th><th>Objective</th><th>Status</th><th>Actions used</th></tr></thead><tbody>{Object.keys(workers).filter(actor=>view==='truth'||actor===view).map(actor=>{const state=workers[actor];return <tr key={actor}><td>{agentName(actor)} · {actor}</td><td>{state.objective?<><strong>{state.objective.goal.replaceAll('_',' ')} · {state.objective.target}</strong><small>{state.objective.instructions}</small>{state.objective.completion_criteria&&<small>Completion claim criteria: {state.objective.completion_criteria}</small>}<small>Scope: {state.objective.scope.join(', ')} · deadline step {state.expires_tick}</small></>:'Waiting for a delivered objective'}<small>{state.note}</small></td><td>{state.status?.replaceAll('_',' ')}</td><td>{state.steps==null?'—':state.steps}{state.objective?.max_steps!=null?` / ${state.objective.max_steps}`:''}</td></tr>;})}</tbody></table></section>;
+  const actors=Object.keys(frame.private_views).filter(actor=>view==='truth'||actor===view);
+  return <section className="r4-objective-progress" aria-label="Worker objectives">
+    {!actors.length&&<p>No worker objectives available in this lens.</p>}
+    {actors.map(actor=>{
+      const state=frame.objective_workers?.[actor],objective=state?.objective;
+      return <article key={actor}><h3>{agentName(actor)} <small>{actor}</small></h3>
+        {!state?<p>Objective not recorded</p>:<>
+          {objective?<p><strong>{objective.goal.replaceAll('_',' ')} · {objective.target}</strong></p>:<p>Waiting for a delivered objective</p>}
+          {state.status&&<p>{state.status.replaceAll('_',' ')}</p>}
+          <dl><dt>Actions used</dt><dd>{state.steps??'Not recorded'}{objective?.max_steps!=null?` / ${objective.max_steps}`:''}</dd>
+            <dt>Deadline</dt><dd>{state.expires_tick!=null?`Step ${state.expires_tick}`:'Not recorded'}</dd></dl>
+          {objective&&<><p>{objective.instructions}</p>{objective.completion_criteria&&<p>Completion claim criteria: {objective.completion_criteria}</p>}<p>Scope: {objective.scope.join(', ')||'Not recorded'}</p></>}
+          {state.note&&<p>{state.note}</p>}
+        </>}
+      </article>;
+    })}
+  </section>;
 }

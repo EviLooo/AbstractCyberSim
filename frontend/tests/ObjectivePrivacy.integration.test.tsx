@@ -32,7 +32,7 @@ test.each(['Red_0','Red_1'])('mounted private %s excludes peer targets and inves
  await act(async()=>{render(<App/>);await vi.advanceTimersByTimeAsync(250);});
  expect(screen.getByRole('region',{name:'Worker objectives'}).textContent).toContain(actor+' SECRET TARGET');
  expect(document.body.textContent).not.toContain(peer+' SECRET');
- const story=screen.getByRole('region',{name:'Simulation overview'});expect(within(story).getAllByRole('button')).toHaveLength(1);
+ const story=screen.getByRole('region',{name:'Simulation overview'});expect(within(story).getAllByRole('button',{name:/^Agent [0-9]+ /})).toHaveLength(1);
  for(const tab of ['Messages','Evidence','Timeline','Actions & decisions']){
   fireEvent.click(screen.getByRole('tab',{name:new RegExp('^'+tab.replace('&','&'))}));
   const panel=screen.getByRole('tabpanel');expect(panel.textContent).not.toContain(peer+' SECRET');

@@ -29,7 +29,7 @@ async function mount(view='truth',configure?:(f:ReturnType<typeof fixture>)=>voi
 test('R4 uses one agent rail map Case File subtree and five tabs; Inspector navigation retains the graph',async()=>{
  await mount();expect(document.querySelectorAll('.workbench-agents')).toHaveLength(1);expect(document.querySelectorAll('.workbench-map')).toHaveLength(1);expect(document.querySelectorAll('.workbench-casefile')).toHaveLength(1);
  expect(screen.getAllByRole('tab')).toHaveLength(5);expect(screen.getByRole('tab',{name:'Actions & decisions'}).getAttribute('aria-selected')).toBe('true');
- const story=screen.getByRole('region',{name:'Simulation overview'});fireEvent.click(within(story).getAllByRole('button')[0]);
+ const story=screen.getByRole('region',{name:'Simulation overview'});fireEvent.click(within(story).getByRole('button',{name:/^Agent 1 /}));
  expect(screen.getByRole('tab',{name:'Actions & decisions'}).getAttribute('aria-selected')).toBe('true');expect(screen.getByRole('region',{name:'Selected entity'}).textContent).toContain('Agent 1');
  const core=renderer.cores.at(-1)!,instances=renderer.cores.length;act(()=>{core.zoom(.6);core.pan({x:42,y:27});});
  fireEvent.click(screen.getByRole('button',{name:/^Open actions for Red_0/}));expect(renderer.cores.length).toBe(instances);expect(core.pan()).toEqual({x:42,y:27});
@@ -40,7 +40,7 @@ test('explicit action target, exact duplicate citation and clear do not change e
  const {calls}=await mount();const core=renderer.cores.at(-1)!,instances=renderer.cores.length;act(()=>{core.zoom(.8);core.pan({x:31,y:44});});const url=window.location.search,color=core.getElementById(OBSERVED_HOST).data('color');
  fireEvent.click(screen.getByRole('button',{name:/^Select action for Agent 1/}));expect(screen.getByRole('region',{name:'Selected action'}).textContent).toContain('Outcome unknown');expect(screen.getByLabelText('Recorded action target; access state unchanged')).toBeTruthy();
  expect(core.getElementById(OBSERVED_HOST).data('color')).toBe(color);expect(core.nodes(':selected')).toHaveLength(0);
- const citation=within(document.querySelector('[data-record-key="action-frame-0"]') as HTMLElement).getByRole('button',{name:'Open evidence R4-EXACT (2 available records)'});expect(citation.textContent).toBe('Evidence · 2 matching records');fireEvent.click(citation);
+ const citation=within(document.querySelector('[data-record-key="action-frame-0"]') as HTMLElement).getByRole('button',{name:'Open evidence R4-EXACT (2 available records)'});expect(within(citation).getByText('Evidence · 2 matching records')).toBeTruthy();expect(within(citation).getByText('R4-EXACT')).toBeTruthy();fireEvent.click(citation);
  expect(screen.getByRole('tab',{name:'Evidence'}).getAttribute('aria-selected')).toBe('true');expect(document.querySelectorAll('[data-record-highlight=true]')).toHaveLength(2);expect(screen.getByText('SECOND R4 MATCH')).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Clear record highlight'}));expect(document.querySelectorAll('[data-record-highlight=true]')).toHaveLength(0);expect(screen.getByLabelText('Recorded action target; access state unchanged')).toBeTruthy();
  expect(window.location.search).toBe(url);expect(core.pan()).toEqual({x:31,y:44});expect(core.zoom()).toBe(.8);expect(renderer.cores.length).toBe(instances);expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');

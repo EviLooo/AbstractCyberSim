@@ -64,8 +64,8 @@ test.each(['Red_0','Red_1'])('promoted metrics and goals stay scoped to %s; Stor
   expect(screen.getByText('Agent goals · recorded objectives').parentElement?.textContent).toContain(actor+' PRIVATE GOAL');
   expect(document.body.textContent).not.toContain(peer+' PRIVATE');
   const story=screen.getByRole('region',{name:'Simulation overview'});
-  expect(within(story).getAllByRole('button')).toHaveLength(1);
-  fireEvent.click(within(story).getByRole('button'));
+  expect(within(story).getAllByRole('button',{name:/^Agent [0-9]+ /})).toHaveLength(1);
+  fireEvent.click(within(story).getByRole('button',{name:/^Agent [0-9]+ /}));
   expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(screen.getByRole('button',{name:'Full Inspector details'}));
   const inspector=screen.getByRole('complementary',{name:'Case file Inspector'});

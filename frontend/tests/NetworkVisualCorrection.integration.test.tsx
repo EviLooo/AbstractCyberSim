@@ -7,7 +7,7 @@ import WorkbenchLayout from '../src/laboratory/WorkbenchLayout';
 import RunOverview from '../src/RunOverview';
 import InvestigationPanel from '../src/InvestigationPanel';
 import ReplayStrip from '../src/laboratory/ReplayStrip';
-import {networkLayout,topologyPositions} from '../src/laboratory/networkLayout';
+import {networkLayout,overviewLayout,topologyPositions} from '../src/laboratory/networkLayout';
 import {zoneRelations} from '../src/laboratory/networkContext';
 import {stepLabels,actionTargetLabel} from '../src/laboratory/presentation';
 import {createWorkbenchFixture,OBSERVED_HOST} from './fixtures/workbench.mock';
@@ -214,4 +214,37 @@ test('router-centered zone layouts require recorded links and retain the whole z
   expect(linked.positions.get('ROUTER')).toEqual({x:center.x+center.width/2,y:center.y+center.height/2});
   expect(networkLayout(hosts,zones,size).positions.get('ROUTER')).not.toEqual(linked.positions.get('ROUTER'));
   expect([...linked.positions.keys()].sort()).toEqual(hosts.map(h=>h.id).sort());
+});
+
+test.each([440,524,720])('nine-zone labels fit without intersection in a %s px canvas',width=>{
+  const zones=Array.from({length:9},(_,i)=>({id:String(i),label:'Synthetic zone '+i}));
+  const links=zones.slice(1).map(({id})=>({source:'0',target:id}));
+  const positions=overviewLayout(zones,links,{width,height:420});
+  const points=[...positions.values()];
+  expect(points).toHaveLength(9);
+  for(const [i,p] of points.entries()){
+    expect(p.x-59).toBeGreaterThanOrEqual(0);expect(p.x+59).toBeLessThanOrEqual(width);
+    expect(p.y-14).toBeGreaterThanOrEqual(0);expect(p.y+44).toBeLessThanOrEqual(420);
+    expect(points.slice(i+1).every(q=>Math.abs(q.x-p.x)>=118||Math.abs(q.y-p.y)>=58)).toBe(true);
+  }
+});
+
+test('a zone filters the picker, address search returns only scoped hosts, and link details stay below the canvas',()=>{
+  const fixture=topology(9);
+  fixture.frame.truth.edges=[{id:'cross',source:'SYNTHETIC-0-0',target:'SYNTHETIC-1-0'}];
+  const {container}=render(<Harness {...fixture}/>);
+  expect(container.querySelector('.graph-stage .r4-zone-links')).toBeNull();
+  expect(screen.getByText('Physical links · 1')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:/^Open zone SYNTHETIC-ZONE-0 /}));
+  const picker=screen.getByRole('combobox',{name:'Inspect node'});
+  expect(picker.querySelectorAll('option')).toHaveLength(6);
+  expect(picker.textContent).not.toContain('SYNTHETIC-1-0');
+  fireEvent.click(screen.getByRole('button',{name:'Find a device by name or IP'}));
+  const filter=screen.getByRole('searchbox',{name:'Find a device'});
+  fireEvent.change(filter,{target:{value:'10.1.0.1'}});
+  expect(screen.getByText('0 matching devices in this zone')).toBeTruthy();
+  fireEvent.change(filter,{target:{value:'10.0.0.2'}});
+  expect(screen.getByText('1 matching device in this zone')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:/^SYNTHETIC-0-1 .*10.0.0.2$/}));
+  expect(current().getElementById('SYNTHETIC-0-1').selected()).toBe(true);
 });

@@ -1,3 +1,5 @@
+import type {Run} from './types';
+
 /** Display names only. Saved identifiers and simulation logic stay unchanged. */
 const names:Record<string,string> = {
   ready:'Ready',initializing:'Preparing',running:'Running',paused:'Paused',pending:'Waiting',
@@ -31,3 +33,12 @@ export function requestError(detail:unknown):string {
   }).join('\n');
   return 'The request could not be completed. Check the service connection and try again.';
 }
+
+// One display status for run lists and the Laboratory. Stop reasons are not
+// used for execution eligibility; only a recorded simulator error wins here.
+export function runStatus(run:Pick<Run,'status'|'termination_reason'|'error'>):string{
+  if(run.status==='errored'||(run.status==='completed'&&run.error&&run.termination_reason!=='token_budget'))return 'errored';
+  if(['completed','stopped','interrupted'].includes(run.status)&&run.termination_reason==='token_budget')return 'token_budget';
+  return run.status;
+}
+export const stepCount=(n:number)=>n+' '+(n===1?'step':'steps');

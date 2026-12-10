@@ -21,7 +21,11 @@ export default function ContextBar(props:Props) {
           {workers.map(actor => <option key={actor} value={actor}>{scopeLabel(actor)}</option>)}
         </select>
       </label>
-      <p className="context-boundary">{view === 'truth' ? 'Privileged simulator state · workers cannot see this' : 'Only this worker’s observations and received records'}</p>
+      <div className="context-boundary">{props.compact&&notice?<aside className="context-compact-notice" aria-label="Scope change notice">
+        <strong role="status" title={`Scope changed to ${scopeLabel(notice)}. Previous selection cleared.`}>Scope changed · previous selection was cleared</strong>
+        {view!=='truth'&&<button type="button" className="record-link" aria-label="Back to Researcher truth" onClick={()=>props.onScopeChange('truth')}>Reset lens</button>}
+        <button type="button" className="icon-button" aria-label="Dismiss scope change notice" onClick={props.onDismissNotice}><X size={14}/></button>
+      </aside>:view==='truth'?'Privileged simulator state · workers cannot see this':'Only this worker’s observations and received records'}</div>
       <div className="context-state" role="status" aria-live="polite" aria-atomic="true">
         <strong className={props.compact&&loadedTick!==null?'sr-only':undefined}>{loadedTick === null ? 'No saved frame loaded' : `Viewing step ${loadedTick} of ${latestTick}${requestedTick === null ? '' : ' · Replay'}`}</strong>
         {props.compact&&loadedTick!==null&&<strong>{pending||error?`Showing saved step ${loadedTick}`:requestedTick===null?'Latest saved frame':'Saved replay'}</strong>}
@@ -32,7 +36,7 @@ export default function ContextBar(props:Props) {
         <span>{selectedLabel ? `Selected ${selectedLabel}` : hasSelection && pending ? 'Selection awaiting saved frame' : 'No entity selected'}</span>
         {hasSelection && <button type="button" className="icon-button" aria-label="Clear selected entity" onClick={props.onClear}><X size={14}/></button>}
       </div>
-    {notice && <aside className="scope-notice" aria-label="Scope change notice">
+    {!props.compact&&notice && <aside className="scope-notice" aria-label="Scope change notice">
       <div role="status" aria-live="polite"><strong>Scope changed to {scopeLabel(notice)}.</strong><p>The previous selection was cleared; select a node to inspect it in this view. Metrics and panels use the selected knowledge scope.</p></div>
       <div className="scope-notice-actions">{view !== 'truth' && <button type="button" className="secondary" onClick={() => props.onScopeChange('truth')}>Back to Researcher truth</button>}
         <button type="button" className="icon-button" aria-label="Dismiss scope change notice" onClick={props.onDismissNotice}><X size={16}/></button></div>

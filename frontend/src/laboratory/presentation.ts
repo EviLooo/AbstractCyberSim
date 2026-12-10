@@ -1,5 +1,6 @@
 import type {Action,Frame} from '../types';
 import {projectNetwork} from '../projection';
+import {nodeLabel,shortZoneLabel} from './nodeLabels';
 
 // Presentation only. Raw saved values remain in the expandable record.
 export const actionName=(value:string)=>value.replace(/([a-z])([A-Z])/g,'$1 $2');
@@ -33,14 +34,14 @@ export function stepLabels(latest:number,current?:number):number[] {
 }
 export const stepPosition=(tick:number,latest:number)=>latest>0?Math.max(0,Math.min(100,tick/latest*100)):0;
 
-// Shorten only an explicitly resolvable saved hostname. Keep IP targets exact.
+// Use a scoped, unambiguous label; the raw proposal remains in saved fields.
 export function actionTargetLabel(frame:Frame,view:string,action:Action):string {
   const target=action.proposal.target;
   if(!target)return 'Target not recorded';
-  if(!target.includes('_'))return target;
   const id=visibleActionTarget(frame,view,action),projection=projectNetwork(frame,view);
   const host=projection.hosts.find(h=>h.id===id);
   if(!host)return target;
-  const zone=projection.zones.find(z=>z.id===host.subnet)?.label.split(' / ')[0];
-  return `${host.label.replaceAll('\n',' · ')}${zone?' · '+zone:''}`;
+  const zone=projection.zones.find(z=>z.id===host.subnet);
+  const label=nodeLabel(frame,view,host,zone?shortZoneLabel(zone.label):undefined).label;
+  return label.includes(target)||!target.includes('.')?label:`${label} · ${target}`;
 }

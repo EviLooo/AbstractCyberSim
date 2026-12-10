@@ -1,16 +1,11 @@
 /* Approved R4 presentation. Layout only; scientific projections and shell handlers stay intact. */
 .workbench-shell:has(.r4-laboratory){overflow-anchor:none}
-.workbench-shell:has(.r4-laboratory) .workbench-header{min-height:60px;padding-inline:24px;gap:20px}
-.workbench-shell:has(.r4-laboratory) .workbench-brand{padding:6px 0}
-.workbench-shell:has(.r4-laboratory) .workbench-brand>svg{width:30px;height:30px}
-.workbench-shell:has(.r4-laboratory) .workbench-nav-item{padding:9px 12px 7px}
-.workbench-shell:has(.r4-laboratory) .workbench-context{min-height:24px;padding:2px 24px;font-size:10px}
 .workbench-shell .workspace:has(.r4-laboratory){padding-inline:24px}
 .workbench-shell .workspace:has(.r4-laboratory)>.page-heading{padding:8px 0}
 .workbench-shell .workspace:has(.r4-laboratory)>.page-heading h1{font-size:18px;font-weight:650;letter-spacing:-.35px}
 .workbench-shell .workspace:has(.r4-laboratory)>.page-heading p{display:none}
 .workbench-shell .workspace:has(.r4-laboratory) .environment-heading-actions .secondary{min-height:30px;padding:5px 9px;font-size:12px}
-.workbench-shell .r4-laboratory{--ui-accent:#245bd7;--ui-accent-soft:#edf3ff;--ui-text:#1c2940;--ui-muted:#58677e;--ui-border:#dce3ee;--r4-map-height:480px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(350px,.8fr);gap:8px 16px;color:var(--ui-text);font:14px/1.5 "Segoe UI",Arial,sans-serif}
+.workbench-shell .r4-laboratory{--ui-accent:#245bd7;--ui-accent-soft:#edf3ff;--ui-text:#1c2940;--ui-muted:#58677e;--ui-border:#dce3ee;--r4-map-height:480px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:6px 12px;color:var(--ui-text);font:14px/1.5 "Segoe UI",Arial,sans-serif}
 .workbench-shell .r4-laboratory :is(button,select,input,summary):focus-visible,.r4-laboratory [tabindex]:focus-visible{outline:3px solid #3870e5;outline-offset:3px}
 .workbench-shell .r4-laboratory>.run-toolbar,.workbench-shell .r4-laboratory>.workbench-layout,.workbench-shell .r4-laboratory>.advanced-run,.workbench-shell .r4-laboratory>.error-banner{grid-column:1/-1}
 .workbench-shell .r4-laboratory>.run-toolbar{padding:0 0 5px;margin:0;gap:8px}
@@ -18,7 +13,7 @@
 .workbench-shell .r4-laboratory .run-tags .status{font-size:11px}
 .workbench-shell .r4-laboratory .run-buttons{gap:5px;flex-wrap:wrap}
 .workbench-shell .r4-laboratory .run-buttons :is(.primary,.secondary){min-height:30px;padding:5px 8px;font-size:12px}
-.workbench-shell .r4-laboratory .context-bar{display:grid;grid-template-columns:minmax(160px,210px) minmax(0,1fr) auto;gap:3px 10px;align-items:center;margin:0;padding:7px 10px;border-radius:8px;min-width:0}
+.workbench-shell .r4-laboratory .context-bar{display:grid;position:relative;grid-template-columns:minmax(146px,190px) minmax(0,1fr) auto;gap:2px 8px;align-items:center;margin:0;padding:5px 9px;border-radius:8px;min-width:0}
 .workbench-shell .r4-laboratory .context-scope{grid-row:1/3;font-size:11px;gap:3px}
 .workbench-shell .r4-laboratory .context-scope select{width:100%;min-height:30px;padding:4px 8px;font-size:12px}
 .workbench-shell .r4-laboratory .context-boundary{grid-column:2;grid-row:1;font-size:11px;line-height:1.3;margin:0}
@@ -27,17 +22,17 @@
 .workbench-shell .r4-laboratory .context-selection>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 .workbench-shell .r4-laboratory .scope-notice{grid-column:1/-1;padding:8px;margin:4px 0 0;font-size:12px}
 .workbench-shell .r4-laboratory .scope-notice p{font-size:12px}
-.workbench-shell .r4-laboratory .laboratory-summary{display:flex;gap:20px;align-items:center;padding:7px 14px;margin:0;min-width:0;background:white;border:1px solid var(--ui-border);border-radius:8px}
+.workbench-shell .r4-laboratory .laboratory-summary{display:flex;position:relative;overflow:visible;gap:12px;align-items:center;padding:5px 10px;margin:0;min-width:0;background:white;border:1px solid var(--ui-border);border-radius:8px}
 .workbench-shell .r4-laboratory .laboratory-summary>div{min-width:0}
 .workbench-shell .r4-laboratory .laboratory-summary>div>span{font-size:11px;display:block}
 .workbench-shell .r4-laboratory .laboratory-summary>div>strong{font-size:20px;line-height:1.2}
-.workbench-shell .r4-laboratory .laboratory-summary>div>small{display:none}
-.workbench-shell .r4-laboratory .casefile-usage{margin:0 0 0 auto;padding:0;background:transparent;border:0;position:relative;min-width:0}
+
+.workbench-shell .r4-laboratory .casefile-usage{margin:0 0 0 auto;padding:0;background:transparent;border:0;position:static;min-width:0}
 .workbench-shell .r4-laboratory .casefile-usage>details>summary{font-size:12px;min-height:26px;padding:3px 0}
-.workbench-shell .r4-laboratory .casefile-usage>details>div{position:absolute;z-index:12;right:0;top:30px;width:340px;max-width:80vw;max-height:60dvh;overflow:auto;background:white;border:1px solid var(--ui-border);box-shadow:0 8px 30px #20345318;padding:12px;border-radius:8px}
+.workbench-shell .r4-laboratory .casefile-usage>details>div{position:absolute;z-index:12;right:0;top:calc(100% + 5px);width:360px;max-width:calc(100vw - 32px);max-height:60dvh;overflow:auto;background:white;border:1px solid var(--ui-border);box-shadow:0 8px 30px #20345318;padding:12px;border-radius:8px}
 .workbench-shell .r4-laboratory .workbench-layout{display:grid;grid-template-columns:232px minmax(0,1fr) 376px;grid-template-areas:"agents map case";gap:24px;align-items:start;margin:0}
 .workbench-agents{grid-area:agents;min-width:0}
-.workbench-shell .r4-laboratory .workbench-map{grid-area:map;min-width:0}
+.workbench-shell .r4-laboratory .workbench-map{grid-area:map;min-width:0;container-type:inline-size}
 .workbench-shell .r4-laboratory .workbench-casefile{grid-area:case;display:flex;flex-direction:column;gap:0;height:var(--r4-workspace-height,calc(100dvh - 250px));min-height:300px;border:1px solid var(--ui-border);border-radius:10px;overflow:hidden;background:white;min-width:0}
 .workbench-shell .r4-laboratory .r4-agent-rail{display:block;padding:0;margin:0;background:transparent;border:0;min-width:0}
 .workbench-shell .r4-laboratory .r4-mission-summary{padding:6px 10px;background:white;border:1px solid var(--ui-border);border-radius:8px;margin-bottom:9px}
@@ -62,7 +57,7 @@
 .r4-agent-outcome.IN_PROGRESS{background:#edf3ff;color:#245bd7}
 .r4-agent-outcome.FALSE,.r4-agent-outcome.rejected{background:#fff2da;color:#805019}
 .r4-agent-goal{padding:0 13px 10px;font-size:12px;min-width:0}
-.r4-agent-goal>span{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--ui-muted)}
+.r4-agent-goal>span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ui-muted)}
 .workbench-shell .r4-agent-goal>p{font-size:12px;margin:3px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .workbench-shell .r4-agent-goal summary{font-size:11px;min-height:24px;padding:2px 0}
 .workbench-shell .r4-agent-goal details p{font-size:12px;overflow-wrap:anywhere}
@@ -72,13 +67,13 @@
 .workbench-shell .r4-laboratory .objective-details :is(thead,tbody,tr,td,th){display:block}
 .workbench-shell .r4-laboratory .objective-details thead{display:none}
 .workbench-shell .r4-laboratory .objective-details td{padding:5px}
-.workbench-shell .r4-laboratory .network-panel{position:relative;overflow:visible}
-.workbench-shell .r4-laboratory .network-header{height:48px;min-height:48px;padding:7px 9px;display:flex;align-items:center}
+.workbench-shell .r4-laboratory .network-panel{position:relative;overflow:visible;display:flex;flex-direction:column}
+.workbench-shell .r4-laboratory .network-header{height:40px;min-height:40px;padding:3px 8px;display:flex;align-items:center}
 .workbench-shell .r4-laboratory .network-header .segmented{padding:3px;gap:3px;border-radius:7px;background:#edf1f7}
 .workbench-shell .r4-laboratory .network-header .segmented button{min-height:29px;font-size:12px;padding:4px 8px;border:0;border-radius:5px}
 .workbench-shell .r4-laboratory .network-header .segmented button.active{background:white;color:#245bd7;box-shadow:0 1px 3px #12224416}
 .workbench-shell .r4-laboratory .graph-context{display:none}
-.workbench-shell .r4-laboratory .graph-tools{position:absolute;top:7px;right:8px;padding:0;border:0;gap:5px;align-items:center;flex-wrap:nowrap;z-index:3}
+.workbench-shell .r4-laboratory .graph-tools{position:absolute;top:4px;right:8px;padding:0;border:0;gap:5px;align-items:center;flex-wrap:nowrap;z-index:3}
 .workbench-shell .r4-laboratory .graph-camera{flex-wrap:nowrap;flex-basis:auto;gap:3px}
 .workbench-shell .r4-laboratory .graph-tools .secondary{min-height:29px;padding:4px 6px;font-size:12px}
 .workbench-shell .r4-laboratory .graph-zoom{min-width:35px;font-size:11px}
@@ -90,7 +85,7 @@
 .workbench-shell .r4-laboratory .graph-selection{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
 .workbench-shell .r4-laboratory .graph-stage{position:relative;width:100%;height:var(--r4-map-height);overflow:hidden}
 .workbench-shell .r4-laboratory .graph{height:var(--r4-map-height);width:100%}
-.workbench-shell .r4-laboratory .graph-legend{font-size:11px;padding:6px 10px;gap:5px 10px;min-height:28px;flex-wrap:wrap}
+.workbench-shell .r4-laboratory .graph-legend{font-size:11px;padding:3px 8px;gap:3px 8px;min-height:25px;flex-wrap:wrap}
 .workbench-shell .r4-laboratory .graph-tip{display:none}
 .r4-map-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .r4-map-labels[hidden]{display:none}
@@ -114,13 +109,13 @@
 .workbench-shell :is(.r4-topology-switch>button,.r4-topology-back){min-height:24px;padding:2px 7px;border:1px solid transparent;border-radius:4px;background:none;color:#435675;font-size:11px;font-weight:600;white-space:nowrap}
 .workbench-shell .r4-topology-switch>button[aria-pressed=true],.workbench-shell .r4-topology-back{background:#fff;border-color:#dce5f2;color:#2453a3;box-shadow:0 1px 2px #19345312}
 .r4-topology-count,.r4-topology-absence{padding:1px 4px;border-radius:3px;background:#f8fafd;color:var(--ui-muted);white-space:nowrap}
-.r4-topology-absence{font-size:10px;margin-left:auto;white-space:normal}
+.r4-topology-absence{font-size:11px;margin-left:auto;white-space:normal}
 .workbench-shell button.r4-topology-zone{position:absolute;transform:translate(-50%,-14px);display:grid;justify-items:center;gap:1px;width:max-content;max-width:138px;min-height:0;padding:0;border:0;border-radius:6px;background:transparent;color:#1b3553;pointer-events:auto;text-align:center}
 .r4-topology-port{display:grid;place-items:center;width:28px;height:28px;border:1px solid #7297c0;border-radius:50%;background:#e2edf9;color:#244d78;box-shadow:0 0 0 2px #f8fafd}
 .r4-topology-zone:hover .r4-topology-port,.r4-topology-zone:focus-visible .r4-topology-port{background:#d1e4fa;border-color:#356fc1}
 .r4-topology-zone[data-proposal-target=true] .r4-topology-port{outline:2px dashed #c58a17;outline-offset:3px}
 .r4-topology-zone>strong{max-width:100%;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:3px;background:#f8fafd;font-size:12px;font-weight:650;line-height:15px}
-.r4-topology-zone>small{display:flex;align-items:center;gap:4px;padding:0 3px;border-radius:3px;background:#f8fafd;color:#4f6377;font-size:10px;line-height:13px}
+.r4-topology-zone>small{display:flex;align-items:center;gap:4px;padding:0 3px;border-radius:3px;background:#f8fafd;color:#4f6377;font-size:11px;line-height:13px}
 .r4-zone-access{min-width:13px;padding:0 2px;border-radius:3px;font-weight:700}
 .r4-zone-access.basic{background:#fae6ce;color:#6a380b}.r4-zone-access.administrator{background:#f5e0d8;color:#742e18}
 .r4-case-header{padding:12px 14px 10px;border-bottom:1px solid var(--ui-border);flex:none}
@@ -216,7 +211,7 @@
 .workbench-shell .r4-laboratory .r4-research-records tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;background:#f8faff;border:1px solid var(--ui-border);border-radius:8px;margin:0 0 8px;padding:10px}
 .workbench-shell .r4-laboratory .r4-research-records td{display:block;width:auto;min-width:0;padding:0;border:0;overflow-wrap:break-word;word-break:normal;line-height:1.5;font-size:12px}
 .workbench-shell .r4-laboratory .r4-research-records :is(.r4-evidence-host,.r4-evidence-body){grid-column:1/-1}
-.r4-research-records .r4-field-label{display:block;font-size:10px;color:var(--ui-muted);font-weight:650}
+.r4-research-records .r4-field-label{display:block;font-size:11px;color:var(--ui-muted);font-weight:650}
 .workbench-shell .r4-laboratory .r4-research-records td small{display:block;font-size:11px;margin-top:2px}
 .workbench-shell .r4-laboratory .r4-research-records tr[data-record-highlight=true]{background:#fff0c2;border-color:#b9822b;box-shadow:inset 3px 0 #b9822b}
 .workbench-shell .r4-laboratory .r4-message-card{border:1px solid var(--ui-border);border-radius:8px;padding:0;background:white;min-width:0}
@@ -237,7 +232,7 @@
 .r4-replay-heading>.r4-replay-state{display:flex;flex-wrap:wrap;gap:3px 8px}
 .r4-replay-state small{color:var(--ui-muted);font-size:11px}
 .workbench-shell .r4-replay-events-toggle[aria-expanded=true]{background:#edf3ff;color:var(--ui-accent)}
-.workbench-shell .r4-replay-events-note{font-size:10px;line-height:1.3;margin:4px 0 0;color:var(--ui-muted)}
+.workbench-shell .r4-replay-events-note{font-size:11px;line-height:1.3;margin:4px 0 0;color:var(--ui-muted)}
 @media(min-width:901px) and (max-width:1320px) and (min-height:801px){
  .workbench-shell .r4-laboratory .agent-activity{padding:6px 9px;gap:4px;justify-items:start}
  .workbench-shell .r4-laboratory .r4-agent-goal{padding-bottom:0}
@@ -245,13 +240,13 @@
  .r4-replay{padding:7px 10px}
 }
 @media(max-width:1320px){
- .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:minmax(0,1fr) 372px;grid-template-areas:"agents case" "map case";gap:10px 24px}
- .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
+ .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:clamp(124px,14vw,182px) minmax(0,1fr) clamp(266px,27vw,350px);grid-template-areas:"agents map case";gap:12px}
+ .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:minmax(0,1fr);gap:6px}
  .workbench-shell .r4-laboratory .r4-mission-summary{padding:2px 8px;margin:0 0 5px}
  .workbench-shell .r4-laboratory .agent-activity{padding:8px 10px;gap:5px}
  .workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:13px}
  .r4-agent-identity .r4-avatar{width:25px;height:25px}
- .workbench-shell .r4-laboratory .r4-agent-identity small{font-size:10px}
+ .workbench-shell .r4-laboratory .r4-agent-identity small{font-size:11px}
  .r4-agent-latest>strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .r4-agent-latest>span{display:none}
  .r4-agent-goal{padding:0 10px 5px}.r4-agent-goal>span,.workbench-shell .r4-agent-goal>p{display:none}
@@ -261,7 +256,7 @@
  .workbench-shell .r4-laboratory .graph-node-picker{max-width:90px;min-width:60px}
  .workbench-shell .r4-laboratory .graph-tools{gap:3px}
 }
-@media(max-width:1000px){
+@media(max-width:900px){
  .workbench-shell .r4-laboratory{grid-template-columns:minmax(0,1fr)}
  .workbench-shell .r4-laboratory .laboratory-summary,.workbench-shell .r4-laboratory .context-bar{grid-column:1/-1}
 }
@@ -290,27 +285,65 @@
  .r4-topology-bar{inset:6px 7px auto;gap:4px}
 }
 @media(min-width:901px) and (max-height:800px){
- .workbench-shell:has(.r4-laboratory) .workbench-header{min-height:48px}
- .workbench-shell:has(.r4-laboratory) .workbench-nav-item{padding-block:5px}
- .workbench-shell:has(.r4-laboratory) .workbench-brand>span{font-size:15px}
- .workbench-shell:has(.r4-laboratory) .workbench-brand small{font-size:10px}
  .workbench-shell .workspace:has(.r4-laboratory)>.page-heading{padding:5px 0}
- .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:clamp(138px,14vw,182px) minmax(0,1fr) 350px;grid-template-areas:"agents map case";gap:14px}
+ .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:clamp(120px,13vw,182px) minmax(0,1fr) clamp(264px,27vw,350px);grid-template-areas:"agents map case";gap:12px}
  .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:minmax(0,1fr);gap:6px}
  .workbench-shell .r4-laboratory .agent-activity{padding:6px 9px;gap:3px;justify-items:start}
  .workbench-shell .r4-laboratory .r4-agent-identity small,.workbench-shell .r4-laboratory .r4-agent-goal{display:none}
- .workbench-shell .r4-laboratory .network-panel{max-width:600px;margin-inline:auto}
+ .workbench-shell .r4-laboratory .network-panel{min-width:0}
  .workbench-shell .r4-laboratory .r4-mission-summary,.workbench-shell .r4-laboratory .objective-details{padding:2px 8px;margin:2px 0}
  .workbench-shell .r4-laboratory .graph-node-picker{max-width:85px;min-width:65px}
  .r4-topology-zone>strong{font-size:11px;line-height:14px}
  .r4-replay{padding:6px 9px}.r4-replay-heading{margin-bottom:3px;font-size:11px}
- .r4-replay-labels{grid-template-rows:16px 18px;grid-auto-rows:11px;font-size:10px;line-height:11px}
- .r4-replay-tracks{grid-template-rows:16px 18px;grid-auto-rows:11px}
- .workbench-shell .r4-step-number{height:16px;font-size:10px}
+ .r4-replay-labels{grid-template-rows:16px 18px;grid-auto-rows:18px;font-size:11px;line-height:18px}
+ .r4-replay-tracks{grid-template-rows:16px 18px;grid-auto-rows:18px}
+ .workbench-shell .r4-step-number{height:16px;font-size:11px}
  .workbench-shell .r4-event{width:8px;height:8px}
 }
-@media(min-width:901px) and (max-width:1110px) and (max-height:800px){
- .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:minmax(0,1fr) 335px;grid-template-areas:"agents case" "map case";gap:7px 15px}
- .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
-}
 @media(prefers-reduced-motion:reduce){.r4-laboratory *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Layout belongs to the viewport, not to the data shown in the current scope. */
+.workbench-shell .r4-laboratory .investigation-workspace .message-list{max-height:none;overflow:visible}
+.r4-laboratory .context-compact-notice{display:flex;align-items:center;gap:4px;overflow:hidden;min-width:0}
+.r4-laboratory .context-compact-notice>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r4-laboratory .context-compact-notice .icon-button{flex:none;height:22px;width:22px;min-height:0;min-width:0;padding:2px}
+.r4-laboratory .context-compact-notice .record-link{flex:none;padding:0 3px;min-height:0;font-size:11px;white-space:nowrap}
+@media(min-width:901px) and (max-width:1120px){
+ .workbench-shell .r4-laboratory .network-header .segmented button{padding-inline:4px;font-size:11px}
+ .workbench-shell .r4-laboratory .network-header .segmented svg{display:none}
+ .workbench-shell .r4-laboratory .investigation-navigation [role=tab]{padding-inline:3px;font-size:11px}
+}
+
+/* Captions use screen-space dimensions; fit uses the same footprint. */
+.workbench-shell button.r4-topology-zone{max-width:118px}
+.r4-topology-hint,.r4-network-note{font-size:11px;color:var(--ui-muted)}
+.r4-network-note{margin:4px 10px}
+.r4-zone-links{order:1;margin:0;padding:3px 9px;border-top:1px solid var(--ui-border)}
+.r4-zone-links>div{position:static;width:auto;max-height:none;overflow:visible;margin:4px 0;box-shadow:none}
+
+.r4-laboratory .r4-mission-targets{margin:4px 0 8px;padding:0;list-style:none}
+.r4-laboratory .r4-mission-targets .record-link{padding:2px 0;text-align:left;overflow-wrap:anywhere}
+.r4-laboratory .r4-objective-progress article{border-top:1px solid var(--ui-border);padding:6px 0;overflow-wrap:anywhere}
+.r4-laboratory .r4-objective-progress :is(p,h3,dd){margin:0}
+.r4-laboratory .r4-objective-progress :is(p,h3,dl){font-size:11px}
+.r4-laboratory .r4-objective-progress dl,.r4-laboratory .r4-inspected-fields{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr);gap:3px 8px}
+.r4-laboratory .r4-inspected-fields dd{margin:0;overflow-wrap:anywhere}
+.r4-laboratory .r4-inspected-name{margin:0 0 4px;font-size:15px}
+.r4-laboratory .r4-field-caption,.r4-laboratory .r4-record-shortcuts small{display:block;font-size:11px;color:var(--ui-muted)}
+.r4-laboratory .compact-citations li .record-link{display:grid;text-align:left;white-space:normal;min-width:0;gap:1px}
+.r4-laboratory .compact-citations li code{font-size:11px;overflow-wrap:anywhere;color:inherit}
+.r4-evidence-host strong{font-weight:650}
+
+.workbench-shell .r4-laboratory .laboratory-summary>div>small{display:block;color:var(--ui-muted);font-size:11px;line-height:1.2}
+.workbench-shell .r4-laboratory .graph-tools .graph-find{width:auto}
+.graph-search{padding:8px 10px;border-bottom:1px solid var(--ui-border);background:#f8faff}
+.graph-search>label{display:flex;gap:8px;align-items:center}
+.graph-search input{flex:1;min-width:0;font-size:12px}
+.graph-search p{margin:4px 0}
+.graph-search ul{list-style:none;display:grid;gap:2px;padding:0;margin:0;max-height:180px;overflow:auto}
+.graph-search .record-link{white-space:normal;text-align:left}
+@container (max-width:460px){
+ .workbench-shell .r4-laboratory .network-header{border-bottom:0}
+ .workbench-shell .r4-laboratory .graph-tools{position:static;padding:3px 8px 5px;flex-wrap:wrap;border-bottom:1px solid var(--ui-border)}
+ .workbench-shell .r4-laboratory .graph-node-picker{flex:1;max-width:160px}
+}

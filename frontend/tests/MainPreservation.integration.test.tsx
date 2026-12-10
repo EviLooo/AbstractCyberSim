@@ -23,7 +23,7 @@ async function mount(){await act(async()=>{render(<App/>);await vi.advanceTimers
 test('main shell, Story, saved history and configuration retain main data flow without execution',async()=>{
   await mount();expect(screen.getByRole('region',{name:'Simulation overview'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/^Run history/}));
-  expect(screen.getByRole('heading',{name:'Saved environments'})).toBeTruthy();expect(screen.getByRole('textbox',{name:'Search saved runs'})).toBeTruthy();
+  expect(screen.getByRole('heading',{name:'Run history'})).toBeTruthy();expect(screen.getByRole('textbox',{name:'Search saved runs'})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/^Simulation/}));fireEvent.click(screen.getByRole('button',{name:'New environment'}));
   expect(screen.getByRole('heading',{name:'New environment configuration'})).toBeTruthy();
   expect(screen.getAllByRole('option',{name:'OpenAI (API key)'}).length).toBeGreaterThan(0);

@@ -23,7 +23,7 @@ export function changeRecipe(config:EpisodeConfig, recipe:Recipe):EpisodeConfig 
       change:recipe==='recover'?{...research.change,mode:'patch_rfi',response_budget:1}:{...research.change,mode:'none',response_budget:0}}}};
 }
 
-export default function SimpleSetup({config,onChange,scope='all',showName=true}:{config:EpisodeConfig;onChange:(config:EpisodeConfig)=>void;scope?:'all'|'environment'|'organization';showName?:boolean}) {
+export default function SimpleSetup({config,onChange,scope='all',showName=true,stepLimit}:{config:EpisodeConfig;onChange:(config:EpisodeConfig)=>void;scope?:'all'|'environment'|'organization';showName?:boolean;stepLimit?:{minimum?:number;maximum?:number}}) {
   const research=config.scenario.research;
   return <div className="simple-setup">
     {scope!=='organization'&&<>{showName&&<label className="field">Environment name
@@ -56,6 +56,6 @@ export default function SimpleSetup({config,onChange,scope='all',showName=true}:
     <WorkerParallelism cognition={config.cognition} onChange={cognition=>onChange({...config,cognition})}/>
     <ReasoningSettings cognition={config.cognition} onChange={cognition=>onChange({...config,cognition})}/>
     </>}
-    {scope!=='organization'&&<label className="field">Maximum simulation steps<input aria-label="Maximum simulation steps" type="number" min={1} max={10000} value={config.schedule.max_ticks} onChange={e=>onChange({...config,schedule:{...config.schedule,max_ticks:Number(e.target.value)}})}/></label>}
+    {scope!=='organization'&&<label className="field">Maximum simulation steps<input aria-label="Maximum simulation steps" type="number" min={stepLimit?.minimum??1} max={stepLimit?.maximum??10000} value={config.schedule.max_ticks} onChange={e=>onChange({...config,schedule:{...config.schedule,max_ticks:Number(e.target.value)}})}/></label>}
   </div>;
 }

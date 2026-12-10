@@ -15,8 +15,13 @@ export default function WorkbenchLayout({graph, inspector, investigation, story}
       if(!map||!canvas)return;
       const top=root.getBoundingClientRect().top+window.scrollY,mapBox=map.getBoundingClientRect(),canvasBox=canvas.getBoundingClientRect();
       if(!mapBox.width||!canvasBox.height)return;
-      // Include controls, legend, replay and their actual wrapping in the budget.
-      const height=Math.max(180,Math.min(540,window.innerHeight-(mapBox.top+window.scrollY)-(mapBox.height-canvasBox.height)-20));
+      // Budget for the primary controls through Replay. Optional link
+      // details below it must not squeeze the canvas as they expand.
+      const replay=map.querySelector<HTMLElement>('.r4-replay');
+      const replayBottom=replay?.getBoundingClientRect().bottom??0;
+      const primaryHeight=replayBottom>mapBox.top?replayBottom-mapBox.top:mapBox.height;
+      const minimum=window.innerHeight<750?380:420;
+      const height=Math.max(minimum,Math.min(560,window.innerHeight-(mapBox.top+window.scrollY)-(primaryHeight-canvasBox.height)-(window.innerHeight<801?12:20)));
       const remaining=Math.max(300,window.innerHeight-top-20);
       if(root.style.getPropertyValue('--r4-map-height')!==`${height}px`)root.style.setProperty('--r4-map-height',`${height}px`);
       if(root.style.getPropertyValue('--r4-workspace-height')!==`${remaining}px`)root.style.setProperty('--r4-workspace-height',`${remaining}px`);

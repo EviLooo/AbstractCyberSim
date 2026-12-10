@@ -1,7 +1,7 @@
 import {Activity,ChevronDown,FlaskConical,FolderOpen,HelpCircle,Network} from 'lucide-react';
 import type {ReactNode} from 'react';
 import type {Run} from '../types';
-import {displayName} from '../language';
+import {displayName,runStatus,stepCount} from '../language';
 
 export type Page = 'laboratory'|'experiments'|'runs'|'results';
 const destinations = [
@@ -14,7 +14,12 @@ const destinations = [
 export default function WorkbenchShell({page,onNavigate,runs,onOpenRun,connected,onHelp,children}:{
   page:Page;onNavigate:(page:Page)=>void;runs:Run[];onOpenRun:(run:Run)=>void;connected:boolean;onHelp:()=>void;children:ReactNode;
 }) {
-  return <div className="workbench-shell app-shell">
+  return <div className="workbench-shell app-shell" onKeyDown={event=>{
+    if(event.key!=='Escape'||!(event.target instanceof HTMLElement))return;
+    const menu=event.target.closest<HTMLDetailsElement>('details[open]:is(.recent-menu,.row-menu,.r4-information,.planner-tools,.r4-zone-links),.casefile-usage > details[open]');
+    if(!menu)return;
+    event.preventDefault();event.stopPropagation();menu.open=false;menu.querySelector('summary')?.focus();
+  }}>
     <a href="#main-content" className="skip-link">Skip to main content</a>
     <header className="workbench-header">
       <button className="workbench-brand" onClick={()=>onNavigate('laboratory')} aria-label="AbstractCyberSim home">
@@ -31,7 +36,7 @@ export default function WorkbenchShell({page,onNavigate,runs,onOpenRun,connected
       </div>
     </header>
     <div className="workbench-context"><span>A controlled simulation. Your run history stays on this device.</span>
-      {!!runs.length&&<details className="recent-menu"><summary>Recent environments <span>{runs.length}</span><ChevronDown size={14} aria-hidden="true"/></summary><div>{runs.slice(0,5).map(run=><button key={run.id} onClick={event=>{onOpenRun(run);event.currentTarget.closest('details')?.removeAttribute('open');}}><strong>{run.name}</strong><small>{displayName(run.status)} · {run.tick} steps</small></button>)}</div></details>}
+      {!!runs.length&&<details className="recent-menu"><summary>Recent environments <span>{runs.length}</span><ChevronDown size={14} aria-hidden="true"/></summary><div>{runs.slice(0,5).map(run=><button key={run.id} onClick={event=>{onOpenRun(run);event.currentTarget.closest('details')?.removeAttribute('open');}}><strong>{run.name}</strong><small>{displayName(runStatus(run))} · {stepCount(run.tick)}</small></button>)}</div></details>}
     </div>
     <main id="main-content" className="workspace" tabIndex={-1}>{children}</main>
   </div>;
