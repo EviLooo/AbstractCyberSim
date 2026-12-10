@@ -72,7 +72,7 @@ export function topologyPositions(zones:LayoutZone[],links:Link[],size:CanvasSiz
   return positions;
 }
 
-export function networkLayout(hosts:LayoutHost[],zones:LayoutZone[],size:CanvasSize,links:Link[]=[]) {
+export function networkLayout(hosts:LayoutHost[],zones:LayoutZone[],size:CanvasSize,links:Link[]=[],compact=false) {
   const members=new Map(zones.map(z=>[z.id,[] as LayoutHost[]]));
   const zoneByHost=new Map<string,string>();
   for(const host of hosts){members.get(host.subnet)?.push(host);zoneByHost.set(host.id,host.subnet);}
@@ -87,6 +87,12 @@ export function networkLayout(hosts:LayoutHost[],zones:LayoutZone[],size:CanvasS
   const width=single?Math.max(size.width-94,columns*78+30):Math.max(120,columns*66+34);
   const height=single?Math.max(size.height-94,rows*64+42):Math.max(90,rows*61+36);
   const anchors=topologyPositions(zones,relations,size,{width,height});
+  if(compact&&zones.length>1){
+    const shape=(size.width||800)/(size.height||500);
+    const columns=Math.min(zones.length,Math.max(1,Math.round(Math.sqrt(zones.length*shape*height/width))));
+    const order=[...anchors].sort(([,a],[,b])=>a.y-b.y||a.x-b.x);
+    order.forEach(([id],index)=>anchors.set(id,{x:width/2+index%columns*(width+26),y:height/2+Math.floor(index/columns)*(height+32)}));
+  }
   const cells=zones.map(zone=>{const point=anchors.get(zone.id)!;return{id:zone.id,label:zone.label,x:point.x-width/2,y:point.y-height/2,width,height};});
   const positions=new Map<string,Point>();
   const actualNeighbors=new Map<string,Set<string>>();
@@ -124,4 +130,44 @@ export function networkLayout(hosts:LayoutHost[],zones:LayoutZone[],size:CanvasS
   const looseColumns=Math.max(1,Math.floor((size.width-80)/80));
   ungrouped.forEach((host,i)=>positions.set(host.id,{x:42+i%looseColumns*80,y:lastRow+Math.floor(i/looseColumns)*64}));
   return {cells,positions};
+}
+
+// The zone captions are HTML and do not shrink with Cytoscape's canvas.
+// Fit their screen-space footprint as well as the graph nodes.
+export function overviewLayout(zones:LayoutZone[],links:Link[],size:CanvasSize,footprint:CanvasSize={width:118,height:58}) {
+  const positions=topologyPositions(zones,links,size,footprint);
+  const points=[...positions.values()];
+  if(!points.length)return positions;
+  const margin=12,top=46;
+  const left=footprint.width/2+margin,right=Math.max(left,size.width-left);
+  const bottom=Math.max(top,size.height-footprint.height-margin);
+  const x0=Math.min(...points.map(p=>p.x)),x1=Math.max(...points.map(p=>p.x));
+  const y0=Math.min(...points.map(p=>p.y)),y1=Math.max(...points.map(p=>p.y));
+  const place=(v:number,min:number,max:number,from:number,to:number)=>max===min?(from+to)/2:from+(v-min)/(max-min)*(to-from);
+  const fitted=new Map([...positions].map(([id,p])=>[id,{x:place(p.x,x0,x1,left,right),y:place(p.y,y0,y1,top,bottom)}]));
+  const coords=[...fitted.values()];
+  if(coords.every((p,i)=>coords.slice(i+1).every(q=>Math.abs(p.x-q.x)>=footprint.width+8||Math.abs(p.y-q.y)>=footprint.height+6)))return fitted;
+  // Use a compact arrangement for broad fan-outs on small canvases. Follow
+  // the topology's traversal order and keep rendering every recorded edge.
+  const columns=Math.min(zones.length,Math.max(1,Math.floor((size.width-2*margin+8)/(footprint.width+8))));
+  const rows=Math.ceil(zones.length/columns),rowGap=Math.max(footprint.height+6,(bottom-top)/Math.max(1,rows-1));
+  return new Map([...positions].sort(([,a],[,b])=>a.y-b.y||a.x-b.x).map(([id],index)=>{
+    const row=Math.floor(index/columns),count=Math.min(columns,zones.length-row*columns);
+    return [id,{x:place(index%columns,0,count-1,left,right),y:rows===1?(top+bottom)/2:top+rowGap*row}];
+  }));
+}
+
+export function organizationPositions(actors:string[],coordinator:boolean,size:CanvasSize) {
+  const positions=new Map<string,Point>();
+  const width=Math.max(220,size.width-120),height=Math.max(180,size.height-105);
+  const columns=Math.max(1,Math.min(actors.length,Math.floor(width/114)));
+  const rows=Math.ceil(actors.length/columns);
+  const gapX=Math.min(200,width/Math.max(1,columns-1));
+  const gapY=Math.max(76,height/(rows+Number(coordinator)));
+  if(coordinator)positions.set('Coordinator',{x:size.width/2,y:38});
+  actors.forEach((actor,index)=>{
+    const row=Math.floor(index/columns),count=Math.min(columns,actors.length-row*columns);
+    positions.set(actor,{x:size.width/2+(index%columns-(count-1)/2)*gapX,y:38+gapY*(row+Number(coordinator))});
+  });
+  return positions;
 }

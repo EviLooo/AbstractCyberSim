@@ -72,11 +72,11 @@ test('zoom buttons clamp around the camera center; Fit changes the camera withou
   expect(current().nodes().map(node => ({ id: node.id(), position: { ...node.position() } }))).toEqual(before);
 });
 
-test('main hierarchy retains circle and coordinator; selection survives a stable frame refresh with its camera', () => {
+test('hierarchy positions the coordinator above the workers; selection survives a stable frame refresh with its camera', () => {
   const fixture = createWorkbenchFixture();
   const app = render(<Harness {...fixture} mode="team"/>);
   const coordinator = current().getElementById('Coordinator');
-  expect(coordinator.length).toBe(1);expect(renderer.options.at(-1)?.layout?.name).toBe('circle');
+  expect(coordinator.length).toBe(1);expect(coordinator.position().y).toBeLessThan(current().getElementById('Red_0').position().y);
   fireEvent.change(screen.getByRole('combobox', { name: 'Inspect node' }), { target: { value: '0' } });
   expect(current().getElementById('Red_0').selected()).toBe(true);
   act(() => { current().zoom(0.8); current().pan({ x: 42, y: 19 }); current().getElementById('Red_0').position({ x: 40, y: 240 }); });
@@ -91,16 +91,15 @@ test('main hierarchy retains circle and coordinator; selection survives a stable
   expect(current().nodes(':selected').length).toBe(0);
 });
 
-test('swarm uses circle initially and preserves moved positions during frame updates', () => {
+test('swarm places peers on the same row initially and preserves moved positions during frame updates', () => {
   const fixture = createWorkbenchFixture();
   const run = { ...fixture.run, architecture: 'swarm' };
   const frame = { ...fixture.frame, communication_topology: [{ sender: 'Red_0', recipient: 'Red_1', active: true, interruption_indices: [] }, { sender: 'Red_1', recipient: 'Red_0', active: true, interruption_indices: [] }] };
   const app = render(<Harness {...fixture} frame={frame} run={run} mode="team"/>);
-  expect(renderer.options.at(-1)?.layout?.name).toBe('circle');
+  expect(current().getElementById('Red_0').position().y).toBe(current().getElementById('Red_1').position().y);
   expect(current().getElementById('Coordinator').length).toBe(0);
   act(() => { current().getElementById('Red_0').position({ x: 70, y: 90 }); });
   app.rerender(<Harness {...fixture} run={run} frame={{ ...frame, tick: 5 }} mode="team"/>);
-  expect(renderer.options.at(-1)?.layout?.name).toBe('preset');
   expect(current().getElementById('Red_0').position()).toEqual({ x: 70, y: 90 });
 });
 
@@ -180,7 +179,7 @@ test('changing organization architecture resets its layout instead of reusing th
   act(() => { current().pan({ x: 999, y: 999 }); });
   const frame = { ...fixture.frame, communication_topology: [{ sender: 'Red_0', recipient: 'Red_1', active: true, interruption_indices: [] }] };
   app.rerender(<Harness {...fixture} frame={frame} run={{ ...fixture.run, architecture: 'swarm' }} mode="team"/>);
-  expect(renderer.options.at(-1)?.layout?.name).toBe('circle');
+  expect(renderer.options.at(-1)?.layout?.name).toBe('preset');
   expect(current().pan()).not.toEqual({ x: 999, y: 999 });
   expect(current().getElementById('Coordinator').length).toBe(0);
 });

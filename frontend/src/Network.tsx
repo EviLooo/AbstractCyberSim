@@ -4,9 +4,11 @@ import {Monitor,Router,Server} from 'lucide-react';
 import {agentName} from './language';
 import type {Frame,Run} from './types';
 import {projectNetwork,projectTeam,projectLinkCount} from './projection';
-import {defaultTopologyLevel,networkLayout,topologyPositions} from './laboratory/networkLayout';
+import {defaultTopologyLevel,networkLayout,organizationPositions,overviewLayout} from './laboratory/networkLayout';
 import {focusedAccess,zoneRelations} from './laboratory/networkContext';
-import ZoneOverview,{shortZoneLabel,ZoneNode,type TopologyLevel} from './laboratory/ZoneOverview';
+import ZoneOverview,{ZoneLinks,ZoneNode,type TopologyLevel} from './laboratory/ZoneOverview';
+
+import {nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
 
 type ScreenLabel={id:string;label:string;x:number;y:number;width:number;nodeSize:number;kind:'host'|'group'|'edge'|'aggregate';zoneId?:string;color?:string;router?:boolean;caption?:boolean;glyphSize?:number};
 type Camera={zoom:number;pan:cytoscape.Position;fitted:boolean;manual:boolean;size:{width:number;height:number};positions:Map<string,cytoscape.Position>};
@@ -16,6 +18,10 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
   const container=useRef<HTMLDivElement>(null);
   const cy=useRef<cytoscape.Core|null>(null);
   const [zoom,setZoom]=useState(1);
+  const [query,setQuery]=useState('');
+  const [searchOpen,setSearchOpen]=useState(false);
+  const searchInput=useRef<HTMLInputElement>(null);
+  const searchToggle=useRef<HTMLButtonElement>(null);
   const fitCommand=useRef<(()=>void)|null>(null),touchCamera=useRef<(()=>void)|null>(null);
   const cameras=useRef(new Map<string,Camera>());
   const projection=useMemo(()=>projectNetwork(frame,view),[frame,view]);
@@ -52,12 +58,32 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
   const actors=useMemo(()=>Object.keys(frame.private_views).sort(),[frame.private_views]),hierarchy=run.architecture==='hierarchy';
   const selectNode=(id:string)=>{if(mode==='team'&&onSelectActor)onSelectActor(id);else onSelect(id);};
   const openZone=(id:string)=>setZoneFocus({scope,id});
-  const choices=mode==='network'?projection.hosts.map(host=>({id:host.id,label:host.label.replaceAll('\n',' · ')}))
-    :[...actors,...(hierarchy?['Coordinator']:[])].map(id=>({id,label:agentName(id)}));
+  const display=useMemo(()=>new Map(projection.hosts.map(host=>{
+    const zone=zonesById.get(host.subnet);
+    return [host.id,nodeLabel(frame,view,host,zone?shortZoneLabel(zone.label):undefined)];
+  })),[frame,view,projection,zonesById]);
+  const choices=mode==='network'?projection.hosts
+    .filter(host=>!focusedZone||focusedZone.id===host.subnet)
+    .map(host=>({id:host.id,label:display.get(host.id)!.label,group:focusedZone?'':display.get(host.id)!.zone??'Zone not recorded'}))
+    :[...actors,...(hierarchy?['Coordinator']:[])].map(id=>({id,label:agentName(id),group:''}));
+  const groups=[...new Set(choices.map(choice=>choice.group))];
+  const normalizedQuery=query.trim().toLowerCase();
+  const matches=choices.filter(choice=>normalizedQuery&&choice.label.toLowerCase().includes(normalizedQuery));
+  useEffect(()=>{setQuery('');setSearchOpen(false);},[sceneKey]);
+  useEffect(()=>{if(searchOpen)searchInput.current?.focus();},[searchOpen]);
   const selectedIndex=choices.findIndex(choice=>choice.id===selected);
   const zoneHostCount=focusedZone?summaries.get(focusedZone.id)?.hosts??0:projection.hosts.length;
   useEffect(()=>{if(preference.scope!==scope)setPreference({scope,level:defaultLevel});},[preference.scope,scope,defaultLevel]);
   useEffect(()=>{setZoneFocus(previous=>previous?.scope===scope&&zonesById.has(previous.id)?previous:null);},[scope,zonesById]);
+  // An explicit host selection can reveal it in the map. Camera changes and
+  // replay keep their own state; a stable selection does not reopen a zone.
+  const lastSelected=useRef<string|null>(null);
+  useEffect(()=>{
+    const changed=selected!==lastSelected.current;lastSelected.current=selected;
+    if(mode!=='network'||!changed||!selected)return;
+    const host=hostsById.get(selected);
+    if(host&&(overview||focusedZone&&focusedZone.id!==host.subnet)&&zonesById.has(host.subnet))setZoneFocus({scope,id:host.subnet});
+  },[selected,mode,hostsById,zonesById,overview,focusedZone,scope]);
 
   useLayoutEffect(()=>{
     const canvas=container.current;
@@ -71,8 +97,8 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
     let size=camera?.size??{width:initialRect.width,height:initialRect.height};
     const geometryFor=(w:number,h:number)=>{
       const bounds={width:w||800,height:h||500};
-      if(scene==='team')return {positions:new Map<string,cytoscape.Position>(),cells:[]};
-      return overview?{positions:topologyPositions(visibleZones,relations,bounds),cells:[]}:networkLayout(visibleHosts,visibleZones,bounds,projection.edges);
+      if(scene==='team')return {positions:organizationPositions(actors,hierarchy,bounds),cells:[]};
+      return overview?{positions:overviewLayout(visibleZones,relations,bounds),cells:[]}:networkLayout(visibleHosts,visibleZones,bounds,projection.edges,scene==='devices'&&visibleZones.length>4);
     };
     let geometry=geometryFor(size.width,size.height);
     const pos=(id:string,fallbackKey=id)=>camera?.positions.get(id)??geometry.positions.get(fallbackKey);
@@ -91,7 +117,7 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
         elements.push({data:{...e,label:e.label??''},classes:[visibleIds.get(e.source)!==visibleIds.get(e.target)?'inter-zone':'',e.evidence_id?'observed-probe':'',e.reported||e.stale?'reported-probe':'',e.failed?'failed-probe':''].join(' ')});
       }
     }else{
-      for(const id of [...Object.keys(frame.private_views),...(hierarchy?['Coordinator']:[])])elements.push({data:{id,label:agentName(id),color:id==='Coordinator'?'#a74327':'#366661'},position:pos(id)});
+      for(const id of [...Object.keys(frame.private_views),...(hierarchy?['Coordinator']:[])])elements.push({data:{id,label:agentName(id),color:id==='Coordinator'?'#6b4b98':'#366661'},position:pos(id)});
       for(const link of projectTeam(frame,run,frame.tick))elements.push({data:{id:link.sender+'-to-'+link.recipient,source:link.sender,target:link.recipient,label:String(projectLinkCount(frame,view,link.sender,link.recipient)??'—')},classes:link.active?'communication-link':'communication-link interrupted'});
     }
     cy.current?.destroy();
@@ -108,7 +134,7 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
       {selector:'edge.observed-probe',style:{'target-arrow-shape':'triangle','target-arrow-color':'#476c91','line-color':'#476c91'}},
       {selector:'edge.reported-probe',style:{'line-style':'dashed'}},
       {selector:'edge.failed-probe',style:{'line-color':'#a74327','target-arrow-color':'#a74327'}},
-    ],layout:!camera&&scene==='team'?{name:'circle',radius:Math.max(120,actors.length*32),avoidOverlap:true,padding:50}:{name:'preset',padding:25},minZoom:.05,maxZoom:3,autoungrabify:scene!=='team'});
+    ],layout:{name:'preset',fit:false},minZoom:.05,maxZoom:3,autoungrabify:scene!=='team'});
     let fitted=camera?.fitted??false,manual=camera?.manual??false,alive=true;
     let automaticCamera:{zoom:number;pan:cytoscape.Position}|null=camera&&!manual?{zoom:camera.zoom,pan:camera.pan}:null;
     if(camera){instance.zoom(camera.zoom);instance.pan(camera.pan);}
@@ -145,8 +171,8 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
         label.width=Math.max(48,Math.min(140,horizontal-7));
         // Keep readable text at dense scales; every host still has an icon,
         // full accessible label and picker entry, and captions return on zoom.
-        label.caption=scene==='team'||size.width<=0||size.height<=0||(horizontal>=42&&vertical>=40);
-        label.glyphSize=scene==='zone'?30:Math.max(17,Math.min(30,distance-5));
+        label.caption=scene==='team'||size.width<=0||size.height<=0||(horizontal>=42&&vertical>=39);
+        label.glyphSize=scene==='zone'?30:Math.max(16,Math.min(30,distance-4));
       }
       instance.edges().forEach(edge=>{
         const label=String(edge.data('label')??'');
@@ -159,15 +185,18 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
     };
     instance.on('pan zoom position select unselect',updateLabels);
     const applyGeometry=()=>{
-      if(scene==='team')return;
       instance.batch(()=>{
         for(const cell of geometry.cells)instance.getElementById(groupId(cell.id)).data({zoneWidth:Math.max(1,cell.width-24),zoneHeight:Math.max(1,cell.height-24)});
         geometry.positions.forEach((position,id)=>instance.getElementById(overview?groupId(id):id).position(position));
       });
     };
     const fit=()=>{
-      instance.fit(undefined,overview?42:40);
-      if(instance.zoom()>1.2){instance.zoom(1.2);instance.center();}
+      if(overview&&size.width>0&&size.height>0){
+        instance.zoom(1);instance.pan({x:0,y:0});
+      }else{
+        instance.fit(undefined,40);
+        if(instance.zoom()>1.15){instance.zoom(1.15);instance.center();}
+      }
       fitted=true;manual=false;automaticCamera={zoom:instance.zoom(),pan:{...instance.pan()}};setZoom(instance.zoom());updateLabels();
     };
     fitCommand.current=()=>{instance.resize();fit();};
@@ -227,9 +256,13 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
         <button type="button" className="secondary" aria-label="Zoom in" disabled={!choices.length||zoom>=3} onClick={()=>changeZoom(1.25)}>+</button>
         <button type="button" className="secondary" disabled={!choices.length} onClick={()=>fitCommand.current?.()}>Fit graph</button>
       </div>
-      <label className="graph-node-picker"><span>Inspect node</span><select value={selectedIndex<0?'':String(selectedIndex)} onChange={event=>choose(event.target.value===''?null:choices[Number(event.target.value)].id)}><option value="">Choose a visible node</option>{choices.map((choice,index)=><option key={choice.id} value={index}>{choice.label}</option>)}</select></label>
-      <button type="button" className="secondary graph-clear" title="Clear selection" disabled={selectedIndex<0&&!focus} onClick={()=>onSelect(null)}>Clear selection</button>
+      <label className="graph-node-picker"><span>Inspect node</span><select value={selectedIndex<0?'':String(selectedIndex)} onChange={event=>choose(event.target.value===''?null:choices[Number(event.target.value)].id)}><option value="">{mode==='team'?'Choose an agent':focusedZone?'Devices in this zone':'Choose a device'}</option>{groups.map(group=>{const options=choices.map((choice,index)=>choice.group===group?<option key={choice.id} value={index}>{choice.label}</option>:null);return group?<optgroup key={group} label={group}>{options}</optgroup>:options;})}</select></label>
+      <button type="button" className="secondary graph-clear" title="Clear selection" disabled={!focus&&(mode==='network'?!(selected&&hostsById.has(selected)):selectedIndex<0)} onClick={()=>onSelect(null)}>Clear selection</button>
+      {mode==='network'&&choices.length>0&&<button type="button" className="secondary graph-find" ref={searchToggle} aria-label="Find a device by name or IP" aria-expanded={searchOpen} onClick={()=>setSearchOpen(open=>!open)}>Find</button>}
     </div>
+    {mode==='network'&&searchOpen&&<div className="graph-search"><label>Find a device <input ref={searchInput} type="search" value={query} placeholder="Name, zone or visible IP" onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==='Escape'){searchToggle.current?.focus();setSearchOpen(false);}}}/></label>
+      {normalizedQuery&&<><p role="status">{matches.length} {matches.length===1?'matching device':'matching devices'} in {focusedZone?'this zone':'this lens'}</p>{matches.length>0&&<ul>{matches.map(({id,label})=><li key={id}><button className="record-link" type="button" onClick={()=>{choose(id);setSearchOpen(false);setQuery('');searchToggle.current?.focus();}}>{label}</button></li>)}</ul>}</>}
+    </div>}
     <div className="graph-selection" role="status">{selectedIndex>=0?`Selected: ${choices[selectedIndex].label} · details in Inspector`:'Choose a node in the graph or the list to inspect it.'}</div>
     {mode==='network'&&focus&&<div className="r4-map-focus">
       <strong>{agentName(focus)} focus</strong>
@@ -239,7 +272,7 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
     </div>}
     <div className="graph-stage" data-topology-level={scene}>
       <div className="graph" style={{visibility:labelsReady?'visible':'hidden'}} ref={container} aria-label={mode==='network'?'CybORG network graph':'Agent communication graph'}/>
-      {mode==='network'&&!!projection.hosts.length&&<ZoneOverview zones={projection.zones} hosts={zoneHostCount} relations={relations} truth={view==='truth'} level={availableLevel} focused={focusedZone} canExpand={canExpand} onLevel={next=>setPreference({scope,level:next})} onBack={()=>setZoneFocus(null)}/>}
+      {mode==='network'&&!!projection.hosts.length&&<ZoneOverview zones={projection.zones} hosts={zoneHostCount} hasRelations={relations.length>0} dense={projection.zones.length>4||projection.hosts.length>18} level={availableLevel} focused={focusedZone} canExpand={canExpand} onLevel={next=>setPreference({scope,level:next})} onBack={()=>setZoneFocus(null)}/>}
       <div className="r4-map-labels">{labels.map(label=>{
         if(label.kind==='aggregate'){
           const zone=zonesById.get(label.zoneId!),summary=summaries.get(label.zoneId!);
@@ -252,10 +285,10 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
         if(label.kind==='edge')return <span key={label.id} className="r4-map-annotation edge" style={{left:label.x,top:label.y,maxWidth:label.width}} title={label.label}>{label.label}</span>;
         const state=access.get(label.id),host=hostsById.get(label.id),full=label.label.replaceAll('\n',' · ');
         const knownHostname=mode==='network'&&(view==='truth'||frame.private_views[view]?.native.known.hostname.includes(label.id));
-        const title=full+(knownHostname&&full!==label.id?' · '+label.id:'')+(state?' · '+state.label:'');
+        const title=(display.get(label.id)?.label??full)+(knownHostname&&full!==label.id?' · '+label.id:'')+(state?' · '+state.label:'');
         const Icon=label.router?Router:/^SERVER\b/.test(label.label)?Server:Monitor;
         return <span key={label.id}>
-          {mode==='network'&&<button type="button" aria-label={`Select ${full} on network`} title={title} onClick={()=>selectNode(label.id)} className={'r4-node-icon'+(label.router?' router':'')+(selected===label.id?' selected':'')} data-access={state?.label} style={{left:label.x,top:label.y,width:label.glyphSize,height:label.glyphSize,background:state?.color??host?.color??label.color}}><Icon size={Math.max(12,Math.min(18,(label.glyphSize??30)-7))} aria-hidden="true"/></button>}
+          {mode==='network'&&<button type="button" aria-label={`Select ${display.get(label.id)?.label??full} on network`} title={title} onClick={()=>selectNode(label.id)} className={'r4-node-icon'+(label.router?' router':'')+(selected===label.id?' selected':'')} data-access={state?.label} style={{left:label.x,top:label.y,width:label.glyphSize,height:label.glyphSize,background:state?.color??host?.color??label.color}}><Icon size={Math.max(12,Math.min(18,(label.glyphSize??30)-7))} aria-hidden="true"/></button>}
           {mode==='network'&&actionTarget===label.id&&<span className="r4-target-ring" aria-label="Recorded action target; access state unchanged" style={{left:label.x,top:label.y,width:Math.max(label.nodeSize,label.glyphSize??0)+12,height:Math.max(label.nodeSize,label.glyphSize??0)+12}}/>}
           {(mode==='team'||label.caption||selected===label.id||actionTarget===label.id)&&<button type="button" className="r4-map-label" aria-label={`Inspect ${full}`} title={title} onClick={()=>selectNode(label.id)} style={{left:label.x,top:label.y+Math.max(label.glyphSize??30,label.nodeSize)/2+5,maxWidth:label.width}}><span>{label.label.split('\n')[0]}</span>{selected===label.id&&label.label.includes('\n')&&<small>{label.label.split('\n').slice(1).join(' · ')}</small>}</button>}
         </span>;
@@ -263,5 +296,7 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
       {!choices.length&&<p className="graph-empty">No nodes are available in this view at this tick.</p>}
     </div>
     {mode==='network'&&(targetZone||actionTarget&&hostsById.has(actionTarget))&&<p className="r4-target-note">Dashed outline: recorded proposal target · access state unchanged.</p>}
+    {mode==='network'&&!focusedZone&&relations.length>0&&<ZoneLinks zones={projection.zones} relations={relations} truth={view==='truth'}/>}
+    {mode==='team'&&!frame.communication_topology&&<p className="r4-network-note">Saved configuration only: link availability was not recorded in this frame.</p>}
   </>;
 }
