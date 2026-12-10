@@ -1,6 +1,7 @@
 import type {Frame} from './types';
 import {projectOverview} from './overviewProjection';
-import {actionName,actionOutcome} from './laboratory/presentation';
+import {actionName,actionOutcome,actionTargetLabel} from './laboratory/presentation';
+import {Bot,Network as OrganizationIcon} from 'lucide-react';
 
 export default function RunOverview({frame,view,onSelect,runStatus,selected,rail=false,coordinator=false}:{frame:Frame;view:string;onSelect:(actor:string)=>void;runStatus?:string;selected?:string|null;rail?:boolean;coordinator?:boolean}) {
   const data=projectOverview(frame,view);
@@ -20,13 +21,13 @@ export default function RunOverview({frame,view,onSelect,runStatus,selected,rail
       const objective=frame.objective_workers?.[agent.id];
       const action=frame.actions?.find(action=>action.actor===agent.id);
       return <article key={agent.id} className={'r4-agent-card'+(selected===agent.id?' selected':'')}>
-        <button className="agent-activity" aria-pressed={selected===agent.id} onClick={()=>onSelect(agent.id)}>
-          <strong>{agent.name}</strong><span>{rail&&action?`${actionName(action.proposal.action)}${action.proposal.target?' · '+action.proposal.target:''}`:agent.activity}</span><small>{rail&&action?actionOutcome(action):agent.result}</small>
+        <button className="agent-activity" aria-pressed={selected===agent.id} aria-label={`${agent.name} ${rail&&action?`${actionName(action.proposal.action)}${action.proposal.target?' · '+action.proposal.target:''}`:agent.activity} ${rail&&action?actionOutcome(action):agent.result}`} onClick={()=>onSelect(agent.id)}>
+          {rail?<><span className="r4-agent-identity"><span className="r4-avatar" aria-hidden="true"><Bot size={18}/></span><span><strong>{agent.name}</strong><small>{agent.id} · Worker</small></span></span><span className="r4-agent-latest" title={action?`${action.proposal.action} · ${action.proposal.target??''}`:agent.activity}>{action?<><strong>{actionName(action.proposal.action)}</strong><span>{actionTargetLabel(frame,view,action)}</span></>:agent.activity}</span><small className={'r4-agent-outcome '+(action?.valid===false?'rejected':action?.outcome??'')}>{action?actionOutcome(action):agent.result}</small></>:<><strong>{agent.name}</strong><span>{agent.activity}</span><small>{agent.result}</small></>}
         </button>
         {rail&&<div className="r4-agent-goal"><span>Goal</span><p>{objective?.objective?`${objective.objective.goal.replaceAll('_',' ')} · ${objective.objective.target}`:objective?'Waiting for a delivered objective':'Objective not recorded'}</p>
           {objective&&<details><summary>Goal details</summary><p>{objective.objective?.instructions||'Instructions not recorded'}</p>{objective.objective?.completion_criteria&&<p>Completion claim criteria: {objective.objective.completion_criteria}</p>}<p>{objective.note}</p><small>Saved status: {objective.status||'Not recorded'}</small></details>}
         </div>}
       </article>;
-    })}{rail&&coordinator&&view==='truth'&&<article className={'r4-agent-card'+(selected==='Coordinator'?' selected':'')}><button className="agent-activity" aria-pressed={selected==='Coordinator'} onClick={()=>onSelect('Coordinator')}><strong>Coordinator</strong><span>Delivered reports only</span><small>{frame.coordinator?`${Object.keys(frame.coordinator.delivered_reports).length} retained reports`:'Coordinator state not recorded'}</small></button></article>}</div>
+    })}{rail&&coordinator&&view==='truth'&&<article className={'r4-agent-card'+(selected==='Coordinator'?' selected':'')}><button className="agent-activity" aria-pressed={selected==='Coordinator'} onClick={()=>onSelect('Coordinator')}><span className="r4-agent-identity"><span className="r4-avatar coordinator" aria-hidden="true"><OrganizationIcon size={18}/></span><span><strong>Coordinator</strong><small>Coordinator</small></span></span><span className="r4-agent-latest">Delivered reports only</span><small className="r4-agent-outcome">{frame.coordinator?`${Object.keys(frame.coordinator.delivered_reports).length} retained reports`:'Coordinator state not recorded'}</small></button></article>}</div>
   </section>;
 }
