@@ -66,10 +66,11 @@ test.each(['Red_0','Red_1'])('promoted metrics and goals stay scoped to %s; Stor
   const story=screen.getByRole('region',{name:'Simulation overview'});
   expect(within(story).getAllByRole('button')).toHaveLength(1);
   fireEvent.click(within(story).getByRole('button'));
-  expect(screen.getByRole('button',{name:'Organization'}).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Full Inspector details'}));
   const inspector=screen.getByRole('complementary',{name:'Case file Inspector'});
   expect(within(inspector).getByRole('heading',{name:new RegExp(actor)})).toBeTruthy();
   const before=window.location.search;
-  for(const width of [1440,1180,768]){Object.defineProperty(window,'innerWidth',{value:width,configurable:true});fireEvent(window,new Event('resize'));expect(window.location.search).toBe(before);expect(screen.getByRole('button',{name:'Organization'}).getAttribute('aria-pressed')).toBe('true');}
+  for(const width of [1440,1180,768]){Object.defineProperty(window,'innerWidth',{value:width,configurable:true});fireEvent(window,new Event('resize'));expect(window.location.search).toBe(before);expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');}
   expect(fetcher.mock.calls.filter(([input,init])=>init?.method==='POST'&&!String(input).includes('/configs/validate'))).toHaveLength(0);
 });

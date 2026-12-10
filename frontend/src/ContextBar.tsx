@@ -24,7 +24,7 @@ export default function ContextBar(props:Props) {
       <p className="context-boundary">{view === 'truth' ? 'Privileged simulator state · workers cannot see this' : 'Only this worker’s observations and received records'}</p>
       <div className="context-state" role="status" aria-live="polite" aria-atomic="true">
         <strong className={props.compact&&loadedTick!==null?'sr-only':undefined}>{loadedTick === null ? 'No saved frame loaded' : `Viewing step ${loadedTick} of ${latestTick}${requestedTick === null ? '' : ' · Replay'}`}</strong>
-        {props.compact&&loadedTick!==null&&<strong>{requestedTick===null?'Latest saved frame':'Saved replay'}</strong>}
+        {props.compact&&loadedTick!==null&&<strong>{pending||error?`Showing saved step ${loadedTick}`:requestedTick===null?'Latest saved frame':'Saved replay'}</strong>}
         {loadedTick !== null && loadedTick !== latestTick && <span>Latest run step {latestTick}</span>}
         {(pending || error) && <span>{pending ? `Loading ${requestedTick === null ? 'latest saved frame' : `requested step ${requestedTick}`}…` : 'Saved frame unavailable'}</span>}
       </div>

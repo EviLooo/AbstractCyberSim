@@ -7,7 +7,8 @@ import WorkbenchLayout from '../src/laboratory/WorkbenchLayout';
 import RunOverview from '../src/RunOverview';
 import InvestigationPanel from '../src/InvestigationPanel';
 import ReplayStrip from '../src/laboratory/ReplayStrip';
-import {networkLayout} from '../src/laboratory/networkLayout';
+import {networkLayout,topologyPositions} from '../src/laboratory/networkLayout';
+import {zoneRelations} from '../src/laboratory/networkContext';
 import {stepLabels,actionTargetLabel} from '../src/laboratory/presentation';
 import {createWorkbenchFixture,OBSERVED_HOST} from './fixtures/workbench.mock';
 import type {Action,Frame,Run} from '../src/types';
@@ -37,18 +38,29 @@ test.each([3,4,6,9,12])('%s-zone presentation accounts for every scoped host wit
   const values=[...result.positions.values()];
   expect(new Set(values.map(p=>`${p.x}:${p.y}`)).size).toBe(values.length);
   for(const p of values){expect(Number.isFinite(p.x)&&Number.isFinite(p.y)).toBe(true);expect(p.x).toBeGreaterThanOrEqual(0);expect(p.y).toBeGreaterThanOrEqual(0);}
-  expect(result.columns).toBe(count<=4?2:count<=9?3:4);
-  if(count>=9)expect(result.summary).toBe(true);
+  expect(result.cells).toHaveLength(count);
+  for(const cell of result.cells){
+    for(const peer of result.cells.filter(s=>s.id!==cell.id))expect(cell.x>=peer.x+peer.width||peer.x>=cell.x+cell.width||cell.y>=peer.y+peer.height||peer.y>=cell.y+cell.height).toBe(true);
+  }
 });
-test('dense overview provides every zone and explicit device drill-down without deleting the scoped model',()=>{
-  const fixture=topology(9);render(<Harness {...fixture}/>);
+test('dense overview uses scoped zone nodes; expanded and detail views retain real devices and links',()=>{
+  const fixture=topology(9);
+  fixture.frame.truth.hosts[10].router=true;
+  fixture.frame.truth.edges=[{id:'internal',source:'SYNTHETIC-2-0',target:'SYNTHETIC-2-1'},{id:'cross',source:'SYNTHETIC-2-0',target:'SYNTHETIC-7-0'}];
+  render(<Harness {...fixture}/>);
   expect(screen.getAllByRole('button',{name:/^Open zone /})).toHaveLength(9);
+  expect(current().nodes('.aggregate-zone')).toHaveLength(9);
+  expect(current().edges().map(edge=>[edge.source().data('zoneId'),edge.target().data('zoneId'),edge.data('count')])).toEqual([['SYNTHETIC-zone-2','SYNTHETIC-zone-7',1]]);
+  fireEvent.click(screen.getByRole('button',{name:'Devices'}));
   expect(current().nodes().filter(n=>!n.isParent())).toHaveLength(45);
+  expect(current().edges().map(edge=>edge.id())).toEqual(['internal','cross']);
+  expect(current().nodes('.router').map(node=>node.id())).toEqual(['SYNTHETIC-2-0']);
+  fireEvent.click(screen.getByRole('button',{name:'Topology'}));
   fireEvent.click(screen.getAllByRole('button',{name:/^Open zone /})[2]);
-  expect(screen.queryByLabelText('Available zone overview')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Devices'})).toBeNull();
   expect(screen.getByRole('button',{name:'All 9 available zones'})).toBeTruthy();
-  expect(current().nodes().filter(n=>!n.isParent())).toHaveLength(45);
-  expect(current().nodes().filter(n=>!n.isParent()&&!n.hasClass('outside-zone'))).toHaveLength(5);
+  expect(current().nodes().filter(n=>!n.isParent())).toHaveLength(5);
+  expect(current().edges().map(edge=>edge.id())).toEqual(['internal']);
   fireEvent.click(screen.getByRole('button',{name:'All 9 available zones'}));
   expect(screen.getAllByRole('button',{name:/^Open zone /})).toHaveLength(9);
 });
@@ -57,9 +69,67 @@ test('changing lens clears zone focus and never carries peer hosts or hidden ide
   fireEvent.click(screen.getAllByRole('button',{name:/^Open zone /})[0]);
   app.rerender(<Harness {...fixture} view="Red_0"/>);
   expect(screen.queryByRole('button',{name:'All 9 available zones'})).toBeNull();
-  expect(screen.queryByLabelText('Available zone overview')).toBeNull();
+  expect(current().nodes('.aggregate-zone')).toHaveLength(0);
   expect(document.body.textContent).not.toContain('SYNTHETIC-zone-8');
   expect(current().getElementById('SYNTHETIC-8-0').length).toBe(0);
+});
+test('topology geometry follows actual links, keeps disconnected zones and does not use inventory order as a grid',()=>{
+  const zones=['branch-a','leaf-a','branch-b','leaf-b','hub','isolated'].map(id=>({id,label:id}));
+  const links=[{source:'hub',target:'branch-a'},{source:'hub',target:'branch-b'},{source:'branch-a',target:'leaf-a'},{source:'branch-b',target:'leaf-b'}];
+  const layout=topologyPositions(zones,links,{width:590,height:290});
+  expect(layout.size).toBe(zones.length);
+  expect(layout.get('hub')!.x).toBeLessThan(layout.get('branch-a')!.x);
+  expect(layout.get('branch-a')!.x).toBeLessThan(layout.get('leaf-a')!.x);
+  expect(layout.get('leaf-a')!.y).toBe(layout.get('branch-a')!.y);
+  expect(layout.get('isolated')!.y).toBeGreaterThan(layout.get('leaf-b')!.y);
+  expect(topologyPositions(zones,links,{width:590,height:290})).toEqual(layout);
+});
+test('overview reports the permitted counts, direction and caveats of recorded links only',()=>{
+  const map={zones:[{id:'a',label:'A'},{id:'b',label:'B'}],hosts:[{id:'h1',subnet:'a'},{id:'h2',subnet:'b'}].map(host=>({...host,label:host.id,router:false,target:false,color:'#becbc8'})),edges:[
+    {id:'test-1',source:'h1',target:'h2',failed:true,stale:true},
+    {id:'test-2',source:'h2',target:'h1',reported:true},
+    {id:'test-1',source:'h1',target:'h2',failed:true,stale:true},
+    {id:'invalid',source:'h2',target:'hidden'},
+  ]};
+  expect(zoneRelations(map,true)).toEqual([
+    {source:'a',target:'b',count:1,failed:1,reported:0,stale:1},
+    {source:'b',target:'a',count:1,failed:0,reported:1,stale:0},
+  ]);
+  expect(zoneRelations(map,false)).toEqual([{source:'a',target:'b',count:2,failed:1,reported:1,stale:1}]);
+});
+test('changing topology detail or organization restores the corresponding camera after a saved step',()=>{
+  const fixture=topology(9),select=vi.fn();
+  const app=render(<Network {...fixture} view="truth" mode="network" onSelect={select}/>);
+  act(()=>{current().zoom(.86);current().pan({x:41,y:24});});
+  const overviewPosition={...current().getElementById('zone-SYNTHETIC-zone-0').position()};
+  fireEvent.click(screen.getByRole('button',{name:'Devices'}));
+  act(()=>{current().zoom(.72);current().pan({x:27,y:38});});
+  fireEvent.click(screen.getByRole('button',{name:'Topology'}));
+  expect(current().zoom()).toBe(.86);expect(current().pan()).toEqual({x:41,y:24});
+  fireEvent.click(screen.getAllByRole('button',{name:/^Open zone /})[0]);
+  fireEvent.click(screen.getByRole('button',{name:'All 9 available zones'}));
+  expect(current().getElementById('zone-SYNTHETIC-zone-0').position()).toEqual(overviewPosition);
+  app.rerender(<Network {...fixture} view="truth" mode="team" onSelect={select}/>);
+  app.rerender(<Network {...fixture} frame={{...fixture.frame,tick:3}} view="truth" mode="network" onSelect={select}/>);
+  expect(current().zoom()).toBe(.86);expect(current().pan()).toEqual({x:41,y:24});
+  fireEvent.click(screen.getByRole('button',{name:'Devices'}));
+  expect(current().zoom()).toBe(.72);expect(current().pan()).toEqual({x:27,y:38});
+  expect(select).not.toHaveBeenCalled();
+});
+test('overview distinguishes the scoped recorded target from agents’ session counts',()=>{
+  const fixture=topology(9),onSelect=vi.fn();
+  fixture.frame.truth.hosts[0].sessions=[{id:0,agent:'Red_0',username:'fixture',privileged:false}];
+  fixture.frame.truth.hosts[7].sessions=[{id:1,agent:'Red_1',username:'fixture',privileged:true}];
+  const app=render(<Network {...fixture} view="truth" mode="network" focus="Red_0" actionTarget="SYNTHETIC-2-0" onSelect={onSelect}/>);
+  expect(screen.getByRole('button',{name:/zone-0.*5 available hosts, 1 basic access/i})).toBeTruthy();
+  expect(screen.getByRole('button',{name:/zone-2.*5 available hosts, recorded proposal target/i})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/1 administrator access/})).toBeNull();
+  const core=current();
+  app.rerender(<Network {...fixture} view="truth" mode="network" focus="Red_1" onSelect={onSelect}/>);
+  expect(current()).toBe(core);
+  expect(screen.queryByRole('button',{name:/recorded proposal target/})).toBeNull();
+  expect(screen.getByRole('button',{name:/zone-1.*5 available hosts, 1 administrator access/i})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/1 basic access/})).toBeNull();
 });
 test('settling dimensions refits before interaction; manual camera survives subsequent resize and replay',()=>{
   let width=520,height=400,notify=()=>{};
@@ -131,6 +201,17 @@ test('100-step replay identifies the accepted frame and places only its authoriz
   render(<ReplayStrip frame={frame} view="Red_0" latest={100} requested={4} pending={false} playing={false} onSeek={vi.fn()} onPause={vi.fn()} onToggle={vi.fn()} onRecords={vi.fn()}/>);
   expect(screen.getByRole('button',{name:'View saved step 4'}).getAttribute('aria-current')).toBe('step');
   expect(screen.getByRole('slider',{name:'Replay tick'}).getAttribute('aria-valuetext')).toBe('Loaded step 4 of 100');
+  fireEvent.click(screen.getByRole('button',{name:'Recorded action markers'}));
   const markers=screen.getAllByRole('button',{name:/^Open \d+ available action records/});
   expect(markers).toHaveLength(1);expect(markers[0].style.left).toBe('4%');
+});
+
+test('router-centered zone layouts require recorded links and retain the whole zone inventory',()=>{
+  const hosts=[{id:'ROUTER',subnet:'z',router:true},...['n1','n2','n3','n4'].map(id=>({id,subnet:'z'}))];
+  const zones=[{id:'z',label:'Recorded network zone'}],size={width:580,height:430};
+  const linked=networkLayout(hosts,zones,size,[{source:'ROUTER',target:'n2'}]);
+  const center=linked.cells[0];
+  expect(linked.positions.get('ROUTER')).toEqual({x:center.x+center.width/2,y:center.y+center.height/2});
+  expect(networkLayout(hosts,zones,size).positions.get('ROUTER')).not.toEqual(linked.positions.get('ROUTER'));
+  expect([...linked.positions.keys()].sort()).toEqual(hosts.map(h=>h.id).sort());
 });

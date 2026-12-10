@@ -73,24 +73,25 @@ test('host selection never gets record links; scope/tick requests clear navigati
   fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});
   expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(screen.queryByRole('navigation',{name:/Available records for/})).toBeNull();
   chooseHost('Agent 1');fireEvent.click(screen.getByRole('button',{name:/^Open available evidence for Red_0/}));
-  defer=true;const old=await tick(1);const latest=await tick(2);expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(screen.queryByRole('button',{name:/^Open available evidence/})).toBeNull();
+  defer=true;const old=await tick(1);const latest=await tick(2);expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(screen.getByRole('button',{name:/^Open available evidence/})).toBeTruthy();
   await finish(latest);await finish(old,1,'OBSOLETE_NAVIGATION');expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);expect(context().textContent).toContain('Viewing step 2');expect(document.body.textContent).not.toContain('OBSOLETE_NAVIGATION');expect(document.body.textContent).not.toContain(PEER_EVIDENCE);
 });
 
 
-test('main Story selection opens worker Inspector while Network remains mounted; graph mode and record navigation are independent',async()=>{
+test('Story focus stays in Network and record navigation preserves the camera and explicit mode',async()=>{
   await mount();
   const story=screen.getByRole('region',{name:'Simulation overview'});
   fireEvent.click(within(story).getAllByRole('button')[0]);
   expect(context().textContent).toContain('Selected Agent 1');
   expect(screen.getByRole('navigation',{name:'Available records for Red_0'})).toBeTruthy();
   const graph=renderer.cores.at(-1)!,instances=renderer.cores.length;
-  expect(graph.getElementById('Red_0').selected()).toBe(true);
+  expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');expect(graph.getElementById(OWN_HOST).length).toBe(1);
   act(()=>{graph.zoom(.7);graph.pan({x:30,y:40});});
   fireEvent.click(screen.getByRole('button',{name:/^Open actions for Red_0/}));
   expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(1);
   expect(renderer.cores.length).toBe(instances);expect(graph.destroyed()).toBe(false);expect(graph.zoom()).toBeCloseTo(.7);expect(graph.pan()).toEqual({x:30,y:40});
-  expect(screen.getByRole('button',{name:'Organization'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'Organization'}));
+  expect(renderer.cores.at(-1)!.getElementById('Red_0').selected()).toBe(true);
   fireEvent.click(screen.getByRole('button',{name:'Network'}));
   expect(context().textContent).toContain('Selected Agent 1');
   expect(document.querySelectorAll('[data-record-highlight="true"]')).toHaveLength(0);
