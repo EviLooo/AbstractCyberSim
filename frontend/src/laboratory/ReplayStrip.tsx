@@ -12,7 +12,9 @@ export default function ReplayStrip({frame,view,focus,latest,requested,pending,u
   const [showEvents,setShowEvents]=useState(false);
   const value=requested??latest;
   const actions=frame&&Array.isArray(frame.actions)?frame.actions.filter(a=>includesActor(a.actor,view,focus)):[];
-  const actors=showEvents?[...new Set(actions.map(a=>a.actor))]:[];
+  const recorded=new Set(actions.map(a=>a.actor));
+  const railOrder=Object.keys(frame?.private_views??{});
+  const actors=showEvents?[...railOrder.filter(actor=>recorded.has(actor)),...[...recorded].filter(actor=>!railOrder.includes(actor))]:[];
   const position=frame?stepPosition(frame.tick,latest):null;
   const seek=(tick:number|null)=>{onPause();onSeek(tick);};
   return <section className="r4-replay" aria-label="Saved replay">

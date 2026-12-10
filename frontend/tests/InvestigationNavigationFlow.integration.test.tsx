@@ -67,7 +67,7 @@ test('Inspector worker navigation and citations preserve Organization camera, gr
 
 test('host selection never gets record links; scope/tick requests clear navigation and delayed old frames cannot restore it',async()=>{
   await mount();chooseHost(OWN_HOST);
-  expect(screen.getByText(/Host-to-record navigation is unavailable/)).toBeTruthy();expect(screen.queryByRole('navigation',{name:/Available records for/})).toBeNull();
+  expect(screen.getByText(/Selection does not infer a link to an action, actor or evidence record/)).toBeTruthy();expect(screen.queryByRole('navigation',{name:/Available records for/})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:/^Organization$/}));chooseHost('Agent 1');
   fireEvent.click(screen.getByRole('button',{name:/^Open actions for Red_0/}));
   fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});
@@ -81,7 +81,7 @@ test('host selection never gets record links; scope/tick requests clear navigati
 test('Story focus stays in Network and record navigation preserves the camera and explicit mode',async()=>{
   await mount();
   const story=screen.getByRole('region',{name:'Simulation overview'});
-  fireEvent.click(within(story).getAllByRole('button')[0]);
+  fireEvent.click(within(story).getByRole('button',{name:/^Agent 1 /}));
   expect(context().textContent).toContain('Selected Agent 1');
   expect(screen.getByRole('navigation',{name:'Available records for Red_0'})).toBeTruthy();
   const graph=renderer.cores.at(-1)!,instances=renderer.cores.length;

@@ -4,9 +4,9 @@ import RunOverview from '../src/RunOverview';
 import ContextBar from '../src/ContextBar';
 import {createWorkbenchFixture} from './fixtures/workbench.mock';
 afterEach(cleanup);
-test.each([['completed','Run completed'],['stopped','Run stopped'],['interrupted','Run interrupted'],['errored','Run stopped with an error']])('Story uses authoritative %s status rather than old frame status',(status,label)=>{
+test.each([['completed','Finished'],['stopped','Stopped'],['interrupted','Interrupted'],['errored','Stopped with an error']])('Story uses authoritative %s status rather than old frame status',(status,label)=>{
  const f=createWorkbenchFixture();render(<RunOverview frame={{...f.frame,status:'paused'}} view="truth" runStatus={status} selected="Red_0" onSelect={vi.fn()}/>);
- expect(screen.getByText(new RegExp('^'+label+'\\.'))).toBeTruthy();
+ expect(screen.getByText(label,{exact:true})).toBeTruthy();
  expect(screen.getByRole('button',{name:/^Agent 1/}).getAttribute('aria-pressed')).toBe('true');
 });
 test('one primary loaded step preserves the latest run step only when different',()=>{

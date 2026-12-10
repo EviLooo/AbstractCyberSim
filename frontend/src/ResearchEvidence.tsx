@@ -8,15 +8,15 @@ const tick=(t:unknown)=>typeof t==='number'&&Number.isFinite(t)?'t'+t:'Not recor
 
 function EvidenceRow({record:r,rowKey,actor}:{record:ResearchRecord;rowKey:string;actor:string}) {
   return <RecordRow record={rowKey} label={`Research evidence ${r.evidence_id} available to ${actor}`}>
-    <td className="r4-evidence-host"><span className="r4-field-label" aria-hidden>Host / source</span>{r.host}<small>{r.source_host??'Local artifact'}</small></td>
+    <td className="r4-evidence-host"><span className="r4-field-label" aria-hidden>{r.probe||r.kind==='probe'?'Target':'Recorded host'}</span>{r.host||'Not recorded'}<small><strong>Source host: </strong>{r.source_host??'Not recorded'}</small></td>
     <td className="r4-evidence-body"><span className="r4-field-label" aria-hidden>Evidence</span>{r.response??r.text??r.kind}<small>Evidence ID: {r.evidence_id}</small>
       {r.token_ref&&<small>Opaque reference {r.token_ref}<br/>Claimed scope: {r.claimed_scope??'unspecified'}</small>}<details className="r4-evidence-record-raw"><summary>Saved evidence record</summary><pre>{JSON.stringify(r,null,2)}</pre></details></td>
     <td><span className="r4-field-label" aria-hidden>Observed → delivered</span>{tick(r.observed_tick)} → {tick(r.received_tick)}</td>
-    <td><span className="r4-field-label" aria-hidden>Origin / age</span>{agentName(r.origin)} · {r.origin}<small>{r.age} ticks · {r.stale?'stale':'recent'} · {r.source}</small></td>
+    <td><span className="r4-field-label" aria-hidden>Origin / age</span>{agentName(r.origin)} · {r.origin}<small>{typeof r.age==='number'?`${r.age} ${r.age===1?'step':'steps'} old`:'Age not recorded'} · {r.stale===true?'Stale':r.stale===false?'Recent':'Freshness not recorded'} · {r.source||'Source not recorded'}</small></td>
   </RecordRow>;
 }
 
-const EvidenceTable=({rows,actor}:{rows:{r:ResearchRecord;key:string}[];actor:string})=><div className="decision-options r4-research-records"><table><thead><tr><th>Host / source</th><th>Evidence</th><th>Observed → delivered</th><th>Origin / age</th></tr></thead><tbody>{rows.map(({r,key})=><EvidenceRow key={key} record={r} rowKey={key} actor={actor}/>)}</tbody></table></div>;
+const EvidenceTable=({rows,actor}:{rows:{r:ResearchRecord;key:string}[];actor:string})=><div className="decision-options r4-research-records"><table><thead><tr><th>Host and provenance</th><th>Evidence</th><th>Observed → delivered</th><th>Origin / age</th></tr></thead><tbody>{rows.map(({r,key})=><EvidenceRow key={key} record={r} rowKey={key} actor={actor}/>)}</tbody></table></div>;
 
 export default function ResearchEvidence({frame,view,focus}:{frame:Frame|null;view:string;focus?:string|null}) {
   const [all,setAll]=useState(false);const nav=useRecordNavigation();

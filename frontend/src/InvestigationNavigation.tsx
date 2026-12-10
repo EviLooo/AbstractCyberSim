@@ -1,3 +1,4 @@
+import {agentName} from './language';
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Frame } from './types';
 import {actorAvailability,actorTarget,citationTarget,type NavigationTarget,type RecordFamily} from './investigationNavigationProjection';
@@ -40,9 +41,9 @@ export function RecordRow({record,label,children}:{record:string;label:string;ch
 export function InspectorRecordLinks({frame,view,actor,onNavigate,compact=false}:{frame:Frame;view:string;actor:string;onNavigate:(t:NavigationTarget)=>void;compact?:boolean}) {
   if(!Object.hasOwn(frame.private_views,actor)||frame.private_views[actor].actor!==actor||actor==='Coordinator'||(view!=='truth'&&view!==actor))return null;
   return <nav aria-label={`Available records for ${actor}`} className={'inspector-record-links'+(compact?' r4-record-shortcuts':'')}><h3 className={compact?'sr-only':undefined}>Available recorded data</h3>{(['decision','action','inbox','research'] as RecordFamily[]).map(family=>{
-    const target=actorTarget(frame,view,actor,family);const label=family==='research'?'Available evidence':family==='inbox'?'Inbox messages':family==='decision'?'Decisions':'Actions';
-    return target?<button type="button" className="record-link" key={family} onClick={()=>onNavigate(target)} aria-label={`Open ${label.toLowerCase()} for ${actor} (${target.keys.length} available records)`}>{compact?`${label} (${target.keys.length})`:`${label} · ${target.keys.length} available`}</button>:<p className={compact?'sr-only':undefined} key={family}>{label}: {actorAvailability(frame,view,actor,family)}</p>;
-  })}<p className={compact?'sr-only':'field-hint'}>Exact worker/recipient matches in this saved frame; not complete history. Researcher message links include all recorded statuses addressed to this recipient; private links use only this worker’s available inbox.</p></nav>;
+    const target=actorTarget(frame,view,actor,family);const label=family==='research'?'Available evidence':family==='inbox'?(view==='truth'?'Addressed messages':'Inbox records'):family==='decision'?'Decisions':'Actions';
+    return target?<button type="button" className="record-link" key={family} onClick={()=>onNavigate(target)} aria-label={`Open ${label.toLowerCase()} for ${actor} (${target.keys.length} available records)`}>{compact?<>{label} ({target.keys.length})<small>{agentName(actor)}</small></>:`${label} · ${target.keys.length} available`}</button>:<p className={compact?'sr-only':undefined} key={family}>{label}: {actorAvailability(frame,view,actor,family)}</p>;
+  })}<p className={compact?'sr-only':'field-hint'}>Only records in the loaded frame and current lens. Addressed messages count every saved status for this recipient; the Messages tab can also show messages they sent. Evidence counts records available to the worker, including separately retained copies.</p></nav>;
 }
 export function EvidenceCitations({ids,compact=false,returnTo}:{ids:unknown;compact?:boolean;returnTo?:NavigationTarget['returnTo']}) {
   const nav=useRecordNavigation();
@@ -56,14 +57,14 @@ export function EvidenceCitations({ids,compact=false,returnTo}:{ids:unknown;comp
       <ul aria-label="Linked evidence">{citations.filter(c=>c.target).map(({id,target},i)=>{
         const kinds=[...new Set(available.filter(r=>r.evidence_id===id).map(r=>r.kind))];
         const label=kinds.length===1?kinds[0].replaceAll('_',' '):'Evidence';
-        return <li key={i}><button type="button" className="record-link" title={String(id)} aria-label={`Open evidence ${id} (${target!.keys.length} available records)`} onClick={()=>nav!.navigate({...target!,returnTo})}>{label} · {target!.keys.length} matching records</button></li>;
+        return <li key={i}><button type="button" className="record-link" title={String(id)} aria-label={`Open evidence ${id} (${target!.keys.length} available records)`} onClick={()=>nav!.navigate({...target!,returnTo})}><span>{label} · {target!.keys.length} {target!.keys.length===1?'matching record':'matching records'}</span><code>{String(id)}</code></button></li>;
       })}</ul>
-      {!!ids.length&&<details className="citation-technical"><summary>{unmatched.length?`${unmatched.length} unresolved citations · `:''}Citation IDs & availability</summary><ul aria-label="Recorded evidence citations">{citations.map(({id,target},i)=><li key={i}><span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · {target?`${target.keys.length} exact matching records`:'no matching research record in this view'}</span></li>)}</ul></details>}
+      {!!ids.length&&<details className="citation-technical"><summary>{unmatched.length?`${unmatched.length} unresolved citations · `:''}Citation IDs & availability</summary><ul aria-label="Recorded evidence citations">{citations.map(({id,target},i)=><li key={i}><span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · {target?`${target.keys.length} exact matching records`:'no exact match in the loaded step and lens'}</span></li>)}</ul></details>}
     </div>;
   }
   return <div className="evidence-citations"><span>Recorded citations: </span>{!ids.length?<span>None recorded</span>:<ul aria-label="Recorded evidence citations">{ids.map((id,i)=>{
     const target=nav?citationTarget(nav.frame,nav.view,id):null;
-    return <li key={i}>{target?<button type="button" className="record-link" aria-label={`Open evidence ${id} (${target.keys.length} available records)`} onClick={()=>nav!.navigate({...target,returnTo})}>{String(id)} · {target.keys.length} matching records</button>:<span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · no matching research record in this view</span>}</li>;
+    return <li key={i}>{target?<button type="button" className="record-link" aria-label={`Open evidence ${id} (${target.keys.length} available records)`} onClick={()=>nav!.navigate({...target,returnTo})}>{String(id)} · {target.keys.length} matching records</button>:<span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · no exact match in the loaded step and lens</span>}</li>;
   })}</ul>}</div>;
 }
 // Runs once per explicit request AFTER its tab mounts. No timer, scrolling animation,

@@ -218,7 +218,7 @@ test('F-SA-02 t4 to t1 replay clears an undiscovered private host, URL and empty
 });
 
 test('F-SA-02 valid Story worker survives both graph modes, loading and frame refresh with the current camera',async()=>{
-  await mount();fireEvent.click(within(screen.getByRole('region',{name:'Simulation overview'})).getAllByRole('button')[0]);
+  await mount();fireEvent.click(within(screen.getByRole('region',{name:'Simulation overview'})).getByRole('button',{name:/^Agent 1 /}));
   for(const mode of ['Organization','Network']){
     fireEvent.click(screen.getByRole('button',{name:mode}));expect(context().textContent).toContain('Selected Agent 1');
     expect(window.location.search).toContain('selection=Red_0');expect(screen.getByRole('navigation',{name:'Available records for Red_0'})).toBeTruthy();

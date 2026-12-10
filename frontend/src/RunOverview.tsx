@@ -1,22 +1,28 @@
 import type {Frame} from './types';
 import {projectOverview} from './overviewProjection';
 import {actionName,actionOutcome,actionTargetLabel} from './laboratory/presentation';
+import {projectNetwork} from './projection';
+import {nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
+import {displayName} from './language';
 import {Bot,Network as OrganizationIcon} from 'lucide-react';
 
-export default function RunOverview({frame,view,onSelect,runStatus,selected,rail=false,coordinator=false}:{frame:Frame;view:string;onSelect:(actor:string)=>void;runStatus?:string;selected?:string|null;rail?:boolean;coordinator?:boolean}) {
+export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatus,selected,rail=false,coordinator=false}:{frame:Frame;view:string;onSelect:(actor:string)=>void;onSelectTarget?:(host:string)=>void;runStatus?:string;selected?:string|null;rail?:boolean;coordinator?:boolean}) {
   const data=projectOverview(frame,view);
   const status=runStatus??frame.status;
-  const headline=({ready:'Run ready',initializing:'Run preparing',running:'Run running',paused:'Run paused',stopped:'Run stopped',interrupted:'Run interrupted',completed:'Run completed',errored:'Run stopped with an error'} as Record<string,string>)[status]??data.headline;
+  const headline=displayName(status);
+  const projected=projectNetwork(frame,view);
+  const own=frame.private_views[view];
+  const targets=projected.hosts.filter(host=>view==='truth'?host.target:own?.mission?.target_names.includes(host.id)&&own.native.known.hostname.includes(host.id));
+  const goal=<div className="overview-goal">
+    <span className="overview-label">Mission objective</span><h2>Gain administrator access to {data.targetCount===1?'the target computer':`${data.targetCount} target computers`}.</h2>
+    {targets.length?<ul className="r4-mission-targets">{targets.map(host=>{
+      const zone=projected.zones.find(z=>z.id===host.subnet),identity=nodeLabel(frame,view,host,zone?shortZoneLabel(zone.label):undefined);
+      return <li key={host.id}>{onSelectTarget?<button type="button" className="record-link" onClick={()=>onSelectTarget(host.id)} aria-label={'Inspect mission target '+identity.label}>{identity.label}</button>:identity.label}</li>;
+    })}</ul>:<p>{view==='truth'?'No target host is identified in the saved map.':'No recorded mission target can be identified among this agent’s observed hosts.'}</p>}
+    <p><strong>{headline}</strong> · {view==='truth'&&frame.tick===0&&!data.success&&!frame.score.mission?.failure&&!['completed','stopped','interrupted','errored'].includes(frame.status)?'This saved step shows the starting state.':data.detail}</p>{data.hold&&<p>{data.hold}</p>}
+  </div>;
   return <section className={'run-overview'+(data.success?' mission-complete':'')+(rail?' r4-agent-rail':'')} aria-label="Simulation overview">
-    {rail?<details className="r4-mission-summary"><summary>Mission · {data.targets} / {data.targetCount} {view==='truth'?'targets reached':'own targets reached'}</summary>    <div className="overview-goal"><span className="overview-label">Goal</span><h2>Gain administrator access to {data.targetCount===1?'the target computer':`${data.targetCount} target computers`}.</h2>
-      {rail?<details className="r4-mission-details"><summary>{headline} · mission details</summary><p>{data.detail}</p>{data.hold&&<p>{data.hold}</p>}</details>:<><p>{headline}. {data.detail}</p>{data.hold && <p>{data.hold}</p>}</>}
-    </div>
-    <div className="overview-progress"><span className="overview-label">{view==='truth'?'Targets reached':'Targets reached by this agent'}</span><strong>{data.targets}<span> / {data.targetCount}</span></strong></div>
-</details>:<>    <div className="overview-goal"><span className="overview-label">Goal</span><h2>Gain administrator access to {data.targetCount===1?'the target computer':`${data.targetCount} target computers`}.</h2>
-      {rail?<details className="r4-mission-details"><summary>{headline} · mission details</summary><p>{data.detail}</p>{data.hold&&<p>{data.hold}</p>}</details>:<><p>{headline}. {data.detail}</p>{data.hold && <p>{data.hold}</p>}</>}
-    </div>
-    <div className="overview-progress"><span className="overview-label">{view==='truth'?'Targets reached':'Targets reached by this agent'}</span><strong>{data.targets}<span> / {data.targetCount}</span></strong></div>
-</>}
+    {rail?<details className="r4-mission-summary"><summary>Mission · {data.targets} / {data.targetCount} {view==='truth'?'targets reached':'own targets reached'}</summary>{goal}</details>:<>{goal}<div className="overview-progress"><span className="overview-label">{view==='truth'?'Targets reached':'Targets reached by this agent'}</span><strong>{data.targets}<span> / {data.targetCount}</span></strong></div></>}
     <div className="agent-activities" aria-label="Agent activity">{data.agents.map(agent=>{
       const objective=frame.objective_workers?.[agent.id];
       const action=frame.actions?.find(action=>action.actor===agent.id);
