@@ -6,11 +6,11 @@ import {includesActor} from './caseScope';
 type NetworkProjection=ReturnType<typeof projectNetwork>;
 export type VisibleTarget={host:string|null;zone:string|null};
 
-export function recordedMapTarget(frame:Frame|null,view:string,action:Action|null):VisibleTarget|null {
+export function recordedMapTarget(frame:Frame|null,view:string,action:Action|null,map?:NetworkProjection):VisibleTarget|null {
   const target=action?.proposal.target;
   if(!frame||!action||!target||!includesActor(action.actor,view))return null;
-  const map=projectNetwork(frame,view);
-  const host=visibleActionTarget(frame,view,action);
+  map=map??projectNetwork(frame,view);
+  const host=visibleActionTarget(frame,view,action,map);
   if(host)return {host,zone:map.hosts.find(node=>node.id===host)!.subnet};
   if(view!=='truth'&&!frame.private_views[view]?.native.known.subnet.includes(target))return null;
   const zones=map.zones.filter(z=>z.id===target||(view==='truth'&&frame.truth.subnets.some(s=>s.id===z.id&&s.cidr===target)));
