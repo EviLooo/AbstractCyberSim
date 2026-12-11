@@ -11,6 +11,8 @@ type Props={frame:Frame|null;view:string;focus?:string|null;latest:number;reques
 export default function ReplayStrip({frame,view,focus,latest,requested,pending,unavailable=false,playing,onSeek,onToggle,onPause,onRecords}:Props) {
   const [showEvents,setShowEvents]=useState(false);
   const value=requested??latest;
+  const restart=!playing&&!pending&&!unavailable&&frame?.tick===latest&&latest>0;
+  const toggleLabel=playing?'Pause saved replay':restart?'Restart saved replay from step 0':'Play saved replay';
   const actions=frame&&Array.isArray(frame.actions)?frame.actions.filter(a=>includesActor(a.actor,view,focus)):[];
   const recorded=new Set(actions.map(a=>a.actor));
   const railOrder=Object.keys(frame?.private_views??{});
@@ -21,7 +23,7 @@ export default function ReplayStrip({frame,view,focus,latest,requested,pending,u
     <div className="r4-replay-heading"><div className="r4-replay-state" role="status"><strong>{frame?`Viewing step ${frame.tick} of ${latest}${requested!==null||frame.tick!==latest?' · Replay':''}`:pending?`Loading saved step ${value}…`:'Saved step unavailable'}</strong>
       {frame&&pending&&<small>{requested===null?'Loading latest saved frame…':`Loading step ${requested}…`}</small>}
       {unavailable&&<button type="button" className="text-button" onClick={()=>seek(requested)}>Retry saved step {value}</button>}</div>
-      <div role="group" aria-label="Saved replay controls"><button className="icon-button" aria-label={playing?'Pause saved replay':'Play saved replay'} onClick={onToggle}>{playing?<Pause size={14}/>:<Play size={14}/>}</button>
+      <div role="group" aria-label="Saved replay controls"><button type="button" className={restart?'text-button r4-replay-restart':'icon-button'} aria-label={toggleLabel} title={toggleLabel} disabled={latest<1} onClick={onToggle}>{playing?<Pause size={14}/>:<Play size={14}/>} {restart&&<span>Restart</span>}</button>
         <button className="icon-button" aria-label="Previous saved step" disabled={value<=0} onClick={()=>seek(Math.max(0,value-1))}><ChevronLeft size={15}/></button>
         <button className="icon-button" aria-label="Next saved step" disabled={value>=latest} onClick={()=>seek(Math.min(latest,value+1))}><ChevronRight size={15}/></button>
         <button className="text-button" onClick={()=>seek(null)}>Latest</button>

@@ -3,9 +3,10 @@ import {ArrowDownToLine,ArrowUpRight,Braces,FolderOpen,Search,Trash2} from 'luci
 import type {Run} from '../types';
 import {displayName,runStatus,stepCount} from '../language';
 
+const utcDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'});
 function savedDate(value:string){
   const date=new Date(value);
-  return Number.isNaN(date.getTime())?null:{iso:date.toISOString(),label:new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(date)};
+  return Number.isNaN(date.getTime())?null:{iso:date.toISOString(),label:utcDate.format(date)};
 }
 
 export default function RunHistory({runs,onOpen,onConfig,onReuse,onDelete,onCreate}:{runs:Run[];onOpen:(r:Run)=>void;onConfig:(r:Run)=>void;onReuse:(r:Run)=>void;onDelete:(r:Run)=>void;onCreate:()=>void}) {

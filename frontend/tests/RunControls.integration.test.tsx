@@ -48,7 +48,7 @@ test('App binds live commands to existing endpoints; saved Replay makes no execu
   try {
     await act(async()=>{render(<App/>);await vi.advanceTimersByTimeAsync(250);});
     expect(screen.getAllByRole('combobox',{name:'Knowledge view'})).toHaveLength(1);
-    await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+    await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
     expect(posts).toHaveLength(0);fireEvent.click(screen.getByRole('button',{name:'Pause saved replay'}));
     await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Latest'}));});expect(posts).toHaveLength(0);
     await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Step'}));});

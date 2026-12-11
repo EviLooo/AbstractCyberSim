@@ -1,6 +1,6 @@
 import type {Action,Frame} from '../types';
 import {projectNetwork} from '../projection';
-import {nodeLabel,shortZoneLabel} from './nodeLabels';
+import {resolveHostReference} from './nodeLabels';
 
 // Presentation only. Raw saved values remain in the expandable record.
 export const actionName=(value:string)=>value.replace(/([a-z])([A-Z])/g,'$1 $2');
@@ -12,17 +12,9 @@ export function actionOutcome(action:Action) {
 
 // Resolve an explicit saved proposal target only in the current projected scope.
 // A hidden native hostname must not reveal which observed address it belongs to.
-export function visibleActionTarget(frame:Frame|null,view:string,action:Action|null):string|null {
+export function visibleActionTarget(frame:Frame|null,view:string,action:Action|null,map?:ReturnType<typeof projectNetwork>):string|null {
   if(!frame||!action||(view!=='truth'&&action.actor!==view))return null;
-  const target=action.proposal.target;
-  if(typeof target!=='string'||!target)return null;
-  const own=frame.private_views[view]?.native;
-  const visible=projectNetwork(frame,view).hosts;
-  const names=visible.filter(h=>h.id===target&&(view==='truth'||own?.known.hostname.includes(h.id)));
-  if(names.length===1)return names[0].id;
-  if(view!=='truth'&&!own?.known.ip_address.includes(target))return null;
-  const addresses=visible.filter(h=>frame.truth.hosts.find(raw=>raw.id===h.id)?.interfaces.some(i=>String(i['IP Address'])===target));
-  return addresses.length===1?addresses[0].id:null;
+  return resolveHostReference(frame,view,action.proposal.target,map)?.key??null;
 }
 
 export function stepLabels(latest:number,current?:number):number[] {
@@ -38,10 +30,6 @@ export const stepPosition=(tick:number,latest:number)=>latest>0?Math.max(0,Math.
 export function actionTargetLabel(frame:Frame,view:string,action:Action):string {
   const target=action.proposal.target;
   if(!target)return 'Target not recorded';
-  const id=visibleActionTarget(frame,view,action),projection=projectNetwork(frame,view);
-  const host=projection.hosts.find(h=>h.id===id);
-  if(!host)return target;
-  const zone=projection.zones.find(z=>z.id===host.subnet);
-  const label=nodeLabel(frame,view,host,zone?shortZoneLabel(zone.label):undefined).label;
-  return label.includes(target)||!target.includes('.')?label:`${label} · ${target}`;
+  if(view!=='truth'&&action.actor!==view)return 'Target not available in this lens';
+  return resolveHostReference(frame,view,target)?.label??target;
 }

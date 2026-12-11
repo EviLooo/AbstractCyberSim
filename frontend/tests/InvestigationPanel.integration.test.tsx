@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import InvestigationPanel from '../src/InvestigationPanel';
 import type { Frame } from '../src/types';
 import { createWorkbenchFixture, PEER_EVIDENCE, OWN_EVIDENCE, TRUTH_ONLY } from './fixtures/workbench.mock';
@@ -72,7 +72,23 @@ test('Timeline uses the existing projected records only once and keeps observati
   f.private_views.Red_0.research_evidence=[{host:'10.0.0.1',kind:'diagnostic',evidence_id:'ev',origin:'Red_0',source:'self_observed',observed_tick:1,received_tick:3,age:3,stale:false,response:'tcp_handshake'}];
   mount(f);open('Evidence');expect(screen.queryByRole('heading',{name:'Defender decisions'})).toBeNull();open('Timeline');
   expect(screen.getAllByRole('heading',{name:'Defender decisions'})).toHaveLength(1);expect(screen.getByText('Restore')).toBeTruthy();expect(screen.getByText(/entries can carry earlier ticks/)).toBeTruthy();
-  const row=screen.getByText('tcp_handshake · Red_0 · self_observed').closest('tr')!;expect(within(row).getByText('t1')).toBeTruthy();expect(within(row).getByText('t3')).toBeTruthy();
+  const row=screen.getByText('tcp_handshake · Red_0 · self_observed').closest('li')!;expect(within(row).getByText('Step 1')).toBeTruthy();expect(within(row).getByText('Step 3')).toBeTruthy();
+  expect(screen.getByRole('tabpanel').querySelector('.timeline-scroll, table')).toBeNull();
+});
+
+test('only timeline records with explicit saved clocks in range can seek',()=>{
+  const frame=fixture(),seek=vi.fn();
+  frame.truth.research_truth={response:{history:[{type:'research_defender_signal',signal_tick:null,action:'Missing clock'},{type:'research_defender_signal',signal_tick:0,action:'Recorded zero'},{type:'research_defender_effect',effect_tick:20,action:'Unavailable frame'}]}};
+  render(<InvestigationPanel frame={frame} view="truth" runId="run" latestSavedStep={4} onSeekStep={seek}/>);
+  open('Timeline');
+  const missing=screen.getByText('Missing clock').closest('li')!;
+  expect(within(missing).getAllByText('Not recorded')).toHaveLength(3);
+  expect(within(missing).queryByRole('button')).toBeNull();
+  const zero=within(screen.getByText('Recorded zero').closest('li')!).getByRole('button',{name:'View observed step 0'});
+  fireEvent.click(zero);
+  expect(seek).toHaveBeenCalledExactlyOnceWith(0);
+  expect(document.activeElement).toBe(screen.getByRole('tabpanel'));
+  expect(within(screen.getByText('Unavailable frame').closest('li')!).queryByRole('button')).toBeNull();
 });
 
 test('scope/tick/unavailable transitions retain tab choice, reset raw disclosure state, and remove obsolete records',()=>{

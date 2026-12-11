@@ -1,4 +1,32 @@
-import {useLayoutEffect,useRef,type ReactNode} from 'react';
+import {Fragment,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+
+const shortDesktop=()=>window.innerWidth>900&&window.innerHeight<=800;
+
+// Keep one map and one replay strip. Match keyboard order to visual order on
+// short desktop screens, while retaining their state and any active control.
+export function MapWorkspace({header,replay,children}:{header:ReactNode;replay:ReactNode;children:ReactNode}) {
+  const root=useRef<HTMLElement>(null);
+  const restoreFocus=useRef<HTMLElement|null>(null);
+  const [replayFirst,setReplayFirst]=useState(shortDesktop);
+  useLayoutEffect(()=>{
+    const resize=()=>{
+      const next=shortDesktop();
+      if(next===replayFirst)return;
+      const active=document.activeElement;
+      if(active instanceof HTMLElement&&root.current?.contains(active))restoreFocus.current=active;
+      setReplayFirst(next);
+    };
+    window.addEventListener('resize',resize);
+    return()=>window.removeEventListener('resize',resize);
+  },[replayFirst]);
+  useLayoutEffect(()=>{
+    if(restoreFocus.current?.isConnected&&document.activeElement===document.body)restoreFocus.current.focus({preventScroll:true});
+    restoreFocus.current=null;
+  },[replayFirst]);
+  const strip=<Fragment key="replay">{replay}</Fragment>;
+  const map=<Fragment key="map">{children}</Fragment>;
+  return <section ref={root} className="network-panel" data-replay-position={replayFirst?'above':'below'}>{header}{replayFirst?[strip,map]:[map,strip]}</section>;
+}
 
 // One persistent subtree: viewport changes only its CSS layout, never its identity.
 export default function WorkbenchLayout({graph, inspector, investigation, story}: {
@@ -19,7 +47,9 @@ export default function WorkbenchLayout({graph, inspector, investigation, story}
       // details below it must not squeeze the canvas as they expand.
       const replay=map.querySelector<HTMLElement>('.r4-replay');
       const replayBottom=replay?.getBoundingClientRect().bottom??0;
-      const primaryHeight=replayBottom>mapBox.top?replayBottom-mapBox.top:mapBox.height;
+      const legend=map.querySelector<HTMLElement>('.graph-legend');
+      const primaryBottom=Math.max(replayBottom,canvasBox.bottom,legend?.getBoundingClientRect().bottom??0);
+      const primaryHeight=primaryBottom>mapBox.top?primaryBottom-mapBox.top:mapBox.height;
       const minimum=window.innerHeight<750?380:420;
       const height=Math.max(minimum,Math.min(560,window.innerHeight-(mapBox.top+window.scrollY)-(primaryHeight-canvasBox.height)-(window.innerHeight<801?12:20)));
       const remaining=Math.max(300,window.innerHeight-top-20);
