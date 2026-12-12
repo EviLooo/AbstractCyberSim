@@ -7,8 +7,9 @@ import WorkbenchLayout from '../src/laboratory/WorkbenchLayout';
 import RunOverview from '../src/RunOverview';
 import InvestigationPanel from '../src/InvestigationPanel';
 import ReplayStrip from '../src/laboratory/ReplayStrip';
-import {networkLayout,overviewLayout,topologyPositions} from '../src/laboratory/networkLayout';
+import {networkLayout,organizationPositions,overviewLayout,topologyPositions} from '../src/laboratory/networkLayout';
 import {zoneRelations} from '../src/laboratory/networkContext';
+import {resolveHostReference} from '../src/laboratory/nodeLabels';
 import {stepLabels,actionTargetLabel} from '../src/laboratory/presentation';
 import {createWorkbenchFixture,OBSERVED_HOST} from './fixtures/workbench.mock';
 import type {Action,Frame,Run} from '../src/types';
@@ -24,6 +25,7 @@ vi.mock('cytoscape',async original=>{
 beforeEach(()=>{model.cores.length=0;vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);});
 afterEach(()=>{cleanup();for(const core of model.cores)expect(core.destroyed()).toBe(true);vi.restoreAllMocks();vi.unstubAllGlobals();});
 const current=()=>model.cores.at(-1)!;
+const proposal=(actor:string,target:string,outcome:string,valid=true):Action=>({actor,proposal:{action:'InspectArtifacts',target},valid,rejection:valid?null:'SYNTHETIC rejection',outcome,native_action:'SYNTHETIC'});
 function Harness(props:{frame:Frame;run:Run;view?:string}){const[selected,setSelected]=useState<string|null>(null);return <Network {...props} view={props.view??'truth'} mode="network" selected={selected} onSelect={setSelected}/>;}
 function topology(zones:number,hosts=5){
   const fixture=createWorkbenchFixture(),frame=structuredClone(fixture.frame),template=frame.truth.hosts[0];
@@ -131,6 +133,79 @@ test('overview distinguishes the scoped recorded target from agents’ session c
   expect(screen.getByRole('button',{name:/zone-1.*5 available hosts, 1 administrator access/i})).toBeTruthy();
   expect(screen.queryByRole('button',{name:/1 basic access/})).toBeNull();
 });
+test('adjacent replay updates recorded zone proposals and access differences without moving the graph',()=>{
+  const fixture=topology(9),onSelect=vi.fn(),first={...fixture.frame,tick:1,actions:[]};
+  const app=render(<Network {...fixture} frame={first} view="truth" mode="network" onSelect={onSelect}/>);
+  const core=current();act(()=>{core.zoom(.83);core.pan({x:38,y:56});});
+  const positions=core.nodes().map(node=>({...node.position()}));
+  const next=structuredClone(first) as Frame;next.tick=2;
+  next.actions=[proposal('Red_0','SYNTHETIC-2-0','UNKNOWN',false),proposal('Red_0','SYNTHETIC-2-1','FALSE'),proposal('Red_0','SYNTHETIC-2-2','UNKNOWN'),proposal('Red_0','SYNTHETIC-2-3',''),proposal('Red_1','SYNTHETIC-3-0','TRUE')];
+  next.truth.hosts[15].sessions=[{id:0,agent:'Red_1',username:'SYNTHETIC',privileged:false}];
+  const show=(frame:Frame,view='truth')=>app.rerender(<Network {...fixture} frame={frame} view={view} mode="network" onSelect={onSelect}/>);
+  show(next);
+  const target=screen.getByRole('button',{name:/zone-2.*4 recorded proposals targeting this zone at this step/i});
+  expect(target.getAttribute('aria-label')).toMatch(/Rejected · not executed.*Executed · failed.*Outcome unknown.*Outcome not recorded/);
+  expect(target.getAttribute('aria-label')).not.toMatch(/basic access|administrator access/);
+  expect(screen.getByRole('button',{name:/zone-3.*1 basic access.*Succeeded.*differs from viewed step 1/i})).toBeTruthy();
+  expect(current()).toBe(core);expect(core.zoom()).toBe(.83);expect(core.pan()).toEqual({x:38,y:56});
+  expect(core.nodes().map(node=>({...node.position()}))).toEqual(positions);
+  show(first);
+  expect(screen.queryByRole('button',{name:/recorded proposals targeting/})).toBeNull();
+  expect(screen.getByRole('button',{name:/zone-3.*differs from viewed step 2/i})).toBeTruthy();
+  // A non-adjacent seek and a subsequent scope change do not infer deltas.
+  show({...next,tick:4});expect(screen.queryByRole('button',{name:/differs from viewed step/})).toBeNull();
+  next.private_views.Red_0.native.known={hostname:['SYNTHETIC-2-0'],ip_address:['10.2.0.1'],subnet:['10.2.0.0/24']};
+  show(next,'Red_0');fireEvent.click(screen.getByRole('button',{name:'Topology'}));
+  expect(screen.getByRole('button',{name:/1 recorded proposal targeting.*Rejected/})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/Succeeded|administrator access|differs from viewed step/})).toBeNull();
+});
+
+test('Devices updates recorded access in place and keeps a manually zoomed camera',()=>{
+  const fixture=topology(3),onSelect=vi.fn(),first={...fixture.frame,tick:1};
+  const app=render(<Network {...fixture} frame={first} view="truth" mode="network" onSelect={onSelect}/>);
+  const core=current(),host=core.getElementById('SYNTHETIC-2-0'),position={...host.position()};
+  expect(host.data('color')).toBe('#becbc8');
+  act(()=>{core.zoom(.92);core.pan({x:25,y:19});});
+  const next=structuredClone(first);next.tick=2;next.truth.hosts[10].sessions=[{id:0,agent:'Red_0',username:'SYNTHETIC',privileged:true}];
+  app.rerender(<Network {...fixture} frame={next} view="truth" mode="network" onSelect={onSelect}/>);
+  expect(current()).toBe(core);expect(host.data('color')).toBe('#a74327');expect(host.position()).toEqual(position);
+  expect(core.zoom()).toBe(.92);expect(core.pan()).toEqual({x:25,y:19});
+});
+
+test.each([[4,true],[2,true],[4,false],[2,false]] as const)('%s-worker organization without a spoke covering an unrelated agent (hierarchy: %s)',(count,hierarchy)=>{
+  const workers=Array.from({length:count},(_,i)=>`Red_${i}`);
+  const points=organizationPositions(workers,hierarchy,{width:450,height:380});
+  if(hierarchy)expect(points.get('Coordinator')!.y).toBeLessThan(points.get(workers[0])!.y);
+  else expect(points.has('Coordinator')).toBe(false);
+  const names=[...points.keys()];
+  for(const source of names)for(const target of names.filter(to=>to!==source&&(!hierarchy||source==='Coordinator'||to==='Coordinator'))){
+    const a=points.get(source)!,b=points.get(target)!,dx=b.x-a.x,dy=b.y-a.y;
+    for(const [id,p] of points)if(id!==source&&id!==target){
+      const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy)));
+      expect(Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)).toBeGreaterThan(40);
+    }
+  }
+});
+
+test('Organization uses current recorded action and delivery, not another agent’s activity or link count',()=>{
+  const fixture=createWorkbenchFixture(),frame:Frame=structuredClone(fixture.frame),onSelect=vi.fn();
+  frame.tick=2;frame.actions=[proposal('Red_0',OBSERVED_HOST,'FALSE'),{...proposal('Red_1',OBSERVED_HOST,'TRUE'),proposal:{action:'PRIVATE_PEER_ACTION'}}];
+  frame.coordinator!.assignments.Red_0={action:'PRIVATE_SAVED_ASSIGNMENT'};
+  const shared=structuredClone(frame.messages[0]);shared.resolved_tick=1;frame.messages[0]=shared;
+  const app=render(<Network frame={frame} run={fixture.run} view="truth" mode="team" onSelect={onSelect}/>);
+  expect(current().getElementById('Coordinator-to-Red_1').hasClass('interrupted')).toBe(true);
+  const actor=screen.getByRole('button',{name:'Inspect Agent 1'});
+  expect(actor.getAttribute('title')).toContain('Executed · failed');
+  expect(actor.getAttribute('title')).toContain('Saved coordinator assignment');
+  expect(actor.getAttribute('title')).not.toContain('deliveries');
+  expect(screen.getByRole('button',{name:'Inspect Agent 2'}).getAttribute('title')).toContain('3 deliveries involving this agent at this step');
+  expect(screen.getByRole('img',{name:/Coordinator → Agent 1.*1 recorded deliveries/})).toBeTruthy();
+  app.rerender(<Network frame={frame} run={fixture.run} view="Red_0" mode="team" onSelect={onSelect}/>);
+  expect(screen.getByRole('button',{name:'Inspect Agent 2'}).hasAttribute('data-recorded-activity')).toBe(false);
+  expect(screen.getByRole('button',{name:'Inspect Agent 1'}).getAttribute('title')).not.toContain('PRIVATE_SAVED_ASSIGNMENT');
+  expect(screen.getByRole('img',{name:/Agent 2 → Coordinator.*Delivered count unavailable/})).toBeTruthy();
+  expect(document.body.textContent).not.toContain('PRIVATE_PEER_ACTION');
+});
 test('settling dimensions refits before interaction; manual camera survives subsequent resize and replay',()=>{
   let width=520,height=400,notify=()=>{};
   vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(()=>({x:0,y:0,width,height,top:0,left:0,right:width,bottom:height,toJSON(){return {};}}));
@@ -170,6 +245,17 @@ test('readable target labels preserve exact IPs and do not resolve an unavailabl
   action.proposal.target='10.0.41.194';expect(actionTargetLabel(fixture.frame,'truth',action)).toBe('10.0.41.194');
   action.proposal.target=OBSERVED_HOST;fixture.frame.private_views.Red_0.native.known.hostname=[];
   expect(actionTargetLabel(fixture.frame,'Red_0',action)).toBe(OBSERVED_HOST);
+});
+test('host resolution rejects ambiguous IPs and does not reverse-map a hidden private name',()=>{
+  const {frame}=createWorkbenchFixture(),ref='10.0.0.2';
+  expect(resolveHostReference(frame,'truth',OBSERVED_HOST.toLowerCase())).toBeNull();
+  expect(resolveHostReference(frame,'truth',ref)?.label).toBe(`${OBSERVED_HOST} · Test Shared Zone · ${ref}`);
+  frame.private_views.Red_0.native.known.hostname=[];
+  expect(resolveHostReference(frame,'Red_0',OBSERVED_HOST)).toBeNull();
+  expect(resolveHostReference(frame,'Red_0',ref)?.label).toBe(`${ref} · 10.0.0.0/24`);
+  frame.truth.hosts[0].interfaces.push({'IP Address':ref});
+  expect(resolveHostReference(frame,'truth',ref)).toBeNull();
+  expect(resolveHostReference(frame,'Red_0',ref)).toBeNull();
 });
 test('four-worker rail retains canonical identities, only real coordinators and private objective isolation',()=>{
   const fixture=createWorkbenchFixture(),frame:Frame=structuredClone(fixture.frame);

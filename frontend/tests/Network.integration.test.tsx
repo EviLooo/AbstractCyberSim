@@ -82,7 +82,7 @@ test('hierarchy positions the coordinator above the workers; selection survives 
   act(() => { current().zoom(0.8); current().pan({ x: 42, y: 19 }); current().getElementById('Red_0').position({ x: 40, y: 240 }); });
   const old = current();
   app.rerender(<Harness {...fixture} frame={{ ...fixture.frame, tick: fixture.frame.tick + 1 }} mode="team"/>);
-  expect(old.destroyed()).toBe(true);
+  expect(current()).toBe(old);
   expect(current().zoom()).toBeCloseTo(0.8);
   expect(current().pan()).toEqual({ x: 42, y: 19 });
   expect(current().getElementById('Red_0').position()).toEqual({ x: 40, y: 240 });
@@ -193,7 +193,7 @@ test('first nonzero canvas size fits once; resize and frame refresh preserve the
   act(()=>{width=700;notify();});expect(first.fit).toHaveBeenCalledTimes(1);
   act(()=>{first.zoom(.8);first.pan({x:21,y:34});notify();});expect(first.fit).toHaveBeenCalledTimes(1);expect(first.pan()).toEqual({x:21,y:34});
   app.rerender(<Harness {...f} frame={{...f.frame,tick:5}}/>);
-  expect(current().fit).not.toHaveBeenCalled();expect(current().zoom()).toBeCloseTo(.8);expect(current().pan()).toEqual({x:21,y:34});
+  expect(current()).toBe(first);expect(first.fit).toHaveBeenCalledTimes(1);expect(current().zoom()).toBeCloseTo(.8);expect(current().pan()).toEqual({x:21,y:34});
 });
 
 test.each([3,6,9])('R4 %s-zone layout is balanced and stable across saved steps with the user camera',zones=>{

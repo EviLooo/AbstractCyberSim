@@ -11,7 +11,8 @@ import EpisodeSettings from './EpisodeSettings';
 import ContextBar from './ContextBar';
 import InvestigationPanel from './InvestigationPanel';
 import LLMUsage from './LLMUsage';
-import WorkbenchLayout from './laboratory/WorkbenchLayout';
+import WorkbenchLayout,{MapWorkspace} from './laboratory/WorkbenchLayout';
+import {actionTargetLabel} from './laboratory/presentation';
 import RunControls from './laboratory/RunControls';
 import ReplayStrip from './laboratory/ReplayStrip';
 import LaboratoryInfo from './laboratory/LaboratoryInfo';
@@ -89,6 +90,7 @@ export default function App() {
   const [manualTarget, setManualTarget] = useState('');
   const [researchManual, setResearchManual] = useState<Proposal|null>(null);
   const [replayPlaying, setReplayPlaying] = useState(false);
+  const replayTimer=useRef<number|null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const requestSequence = useRef(0);
   const runsRevision = useRef(0);
@@ -120,7 +122,23 @@ export default function App() {
   const actionTarget=mapTarget?.host??null;
   function selectAction(action:Action,index:number){if(!frame||!activeId||frame.actions[index]!==action||(view!=='truth'&&action.actor!==view)||(focus&&action.actor!==focus))return;recordNavigation.clear();setActionChoice({frame,view,runId:activeId,selection:selected,index});}
   useEffect(()=>{setActionChoice(null);},[frame,view,activeId,selected,focus,page]);
-  function seekReplayTick(tick:number|null){requestSequence.current+=1;setFrameRevision(value=>value+1);setReplayTick(tick);}
+  const seekReplayTick=useCallback((tick:number|null)=>{
+    requestSequence.current+=1;
+    setFrameRevision(value=>value+1);
+    setReplayTick(tick);
+  },[]);
+  const pauseReplay=useCallback(()=>{
+    if(replayTimer.current!==null)window.clearTimeout(replayTimer.current);
+    replayTimer.current=null;
+    setReplayPlaying(false);
+  },[]);
+  function toggleReplay(){
+    if(replayPlaying){pauseReplay();return;}
+    if(!active||active.tick<1)return;
+    if(frameError)seekReplayTick(replayTick);
+    else if(currentFrame?.tick===active.tick)seekReplayTick(0);
+    setReplayPlaying(true);
+  }
   function changeScope(next:string){if(next===view)return;setView(next);select(null);setScopeNotice(next);}
 
   const applyCapabilities = useCallback((data:Capabilities) => {
@@ -174,16 +192,21 @@ export default function App() {
 
   useEffect(()=>{
     if(!replayPlaying||!active||framePending)return;
-    if(frameError){setReplayPlaying(false);return;}
+    if(frameError){pauseReplay();return;}
     if(!currentFrame)return;
-    // Advance from an accepted tick, not from the slider's unfulfilled request.
+    if(currentFrame.tick>=active.tick){pauseReplay();return;}
+    // Advance only after an accepted frame, never from an outstanding seek.
     const timer=window.setTimeout(()=>{
-      const next=currentFrame.tick+1;
-      if(next>active.tick){setReplayPlaying(false);return;}
-      seekReplayTick(next);
+      if(replayTimer.current!==timer)return;
+      replayTimer.current=null;
+      seekReplayTick(currentFrame.tick+1);
     },500);
-    return()=>clearTimeout(timer);
-  },[replayPlaying,active?.tick,currentFrame,framePending,frameError]);
+    replayTimer.current=timer;
+    return ()=>{
+      window.clearTimeout(timer);
+      if(replayTimer.current===timer)replayTimer.current=null;
+    };
+  },[replayPlaying,active?.tick,currentFrame,framePending,frameError,pauseReplay,seekReplayTick]);
 
   useEffect(() => {
     const query = writeLocation({page,run:activeId,tick:replayTick,mode:graphMode,view,selection:selected,focus:agentFocus});
@@ -313,8 +336,8 @@ export default function App() {
             <div><span>{view==='truth'?'Delivered Messages':'Own Delivered Messages'}</span><strong>{summary?.messages ?? 'Not recorded'}</strong><small>{view==='truth'?'All delivered · loaded frame':'Delivered to this inbox · loaded frame'}</small></div>
             <section className="casefile-usage" aria-label="Usage accounting"><details><summary>Usage accounting</summary><LLMUsage frame={frame} view={view}/></details></section>
           </section>
-          <WorkbenchLayout story={frame && <><RunOverview rail coordinator={active.architecture==='hierarchy'} frame={frame} view={view} runStatus={runStatus(active)} selected={focus??selected} onSelect={selectStoryAgent} onSelectTarget={id=>{setGraphMode('network');select(id);}}/><details className="objective-details"><summary>Agent goals · recorded objectives</summary><ObjectiveProgress frame={frame} view={view}/></details></>} graph={<section className="network-panel"><div className="network-header"><div className="segmented"><button aria-pressed={graphMode==='network'} className={graphMode === 'network' ? 'active' : ''} onClick={() => setGraphMode('network')}><NetworkIcon size={15}/> Network</button><button aria-pressed={graphMode==='team'} className={graphMode === 'team' ? 'active' : ''} onClick={() => setGraphMode('team')}><Users size={15}/> Organization</button></div></div><div className="graph-context"><span>{view === 'truth' ? 'Full network, including computers agents have not discovered' : 'Only what this agent has discovered'}</span><span>{graphMode === 'network' ? 'Connections do not guarantee access' : frame?.communication_topology?'Lines show saved communication links':'Lines show configuration fallback'}</span></div>{frame && <Network frame={frame} run={active} view={view} mode={graphMode} selected={graphMode==='team'?(focus??selected):selected} focus={focus} actionTarget={actionTarget} actionZone={mapTarget?.zone} targetText={mapAction?.proposal.target} onSelect={select} onSelectActor={selectStoryAgent}/>}{!frame && <div className="graph loading" role="status">{frameError ? 'Saved state unavailable.' : 'Loading saved state…'}</div>}{showAdvanced&&graphMode==='network'&&view!=='truth'&&frame?.engine_profile==='enterprise_cc4_research'&&<p className="graph-evidence-note">Arrows show recorded connection tests. Dashed lines use old or reported information. Red means a test timed out. An earlier response does not guarantee access now.</p>}<div className="graph-legend">{graphMode==='team'?<><span>Agent{frame&&Object.keys(frame.private_views).length!==1?'s':''}{active.architecture==='hierarchy'?' · purple Coordinator':''}</span>{frame?.communication_topology&&<><span>Active communication</span>{frame.communication_topology.some(link=>!link.active)&&<span>Interrupted · red dashed</span>}</>}<span>Number = visible delivered messages · — = unavailable</span></>:<><span><i className="legend-dot muted"/>{focus?'No recorded active session':'No access'}</span><span><i className="legend-dot access"/>Basic access</span><span><i className="legend-dot privileged"/>Administrator access</span>{focus&&<span>Grey · Access not recorded</span>}<span>◇ Router</span></>}<span className="graph-tip">Click a node to inspect · scroll to zoom</span></div><ReplayStrip frame={frame} view={view} focus={focus} latest={active.tick} requested={replayTick} pending={framePending} unavailable={!!frameError} playing={replayPlaying} onSeek={seekReplayTick} onPause={()=>setReplayPlaying(false)} onToggle={()=>{if(!replayPlaying)seekReplayTick(0);setReplayPlaying(value=>!value);}} onRecords={actor=>{const target=actorTarget(frame,view,actor,'action');if(target)recordNavigation.navigate(target);}}/></section>
-          } inspector={<CaseFileHeader frame={frame} view={view} focus={focus} onClearFocus={clearAgentFocus} selectedLabel={selectedLabel} selectedActor={selectedAgent?selected:null} action={selectedActionRecord} onInspector={()=>setInspectorRequest(value=>value+1)} onAction={()=>{if(selectedActionIndex!==null)recordNavigation.navigate({tab:0,keys:[recordKey('action',selectedActionIndex)],explanation:'Opened the selected saved action record. Other records remain available.'});}} onClearAction={()=>{setActionChoice(null);recordNavigation.clear();}} onNavigate={recordNavigation.navigate}/>} investigation={<InvestigationPanel frame={frame} view={view} focus={focus} runId={active.id} pending={framePending} inspector={<aside className="inspector" aria-label="Case file Inspector"><div className="panel-heading"><Layers3 size={16}/><h2>Inspector</h2></div><div className="inspector-body">{!selected && <div className="inspector-start"><h3>Investigate this step</h3><p>{frame ? 'Open Actions to review this step, or select an agent or host for details.' : 'Waiting for the requested saved frame.'}</p></div>}{selectedHost&&identity&&<HostInspector host={selectedHost} identity={identity} actorView={actorView} focus={focus} truth={view==='truth'}/>}{selectedAgent && <><div className="eyebrow">PRIVATE WORKER STATE</div><h2>{agentName(selected!)} · {selected}</h2><dl><dt>Known addresses</dt><dd>{selectedAgent.native.known.ip_address.length}</dd><dt>Own sessions</dt><dd>{selectedAgent.native.sessions.length}</dd><dt>Saved inbox entries</dt><dd>{selectedAgent.inbox?.length??'Not recorded'}</dd></dl><details><summary>What this agent knows</summary><pre>{JSON.stringify(selectedAgent.native, null, 2)}</pre></details><details><summary>Delivered inbox only</summary><pre>{JSON.stringify(selectedAgent.inbox,null,2)}</pre></details></>}{selected && view !== 'truth' && (selected === 'Coordinator' || workerIds.includes(selected) && selected !== view) && <p>Choose this agent’s view or Full network to inspect its records.</p>}{selected === 'Coordinator' && view === 'truth' && <><div className="eyebrow">COGNITIVE COORDINATOR</div><h2>Delivered reports only</h2><p>The coordinator assigns work but does not control computers.</p><details><summary>Recorded coordinator state</summary><pre>{JSON.stringify(frame?.coordinator, null, 2)}</pre></details></>}</div></aside>} selection={selected} inspectorRequest={inspectorRequest} onSelectAction={selectAction} selectedAction={selectedActionIndex}/>} />
+          <WorkbenchLayout story={frame && <><RunOverview rail coordinator={active.architecture==='hierarchy'} frame={frame} view={view} runStatus={runStatus(active)} selected={focus??selected} onSelect={selectStoryAgent} onSelectTarget={id=>{setGraphMode('network');select(id);}}/><details className="objective-details"><summary>Agent goals · recorded objectives</summary><ObjectiveProgress frame={frame} view={view}/></details></>} graph={<MapWorkspace replay={<ReplayStrip frame={frame} view={view} focus={focus} latest={active.tick} requested={replayTick} pending={framePending} unavailable={!!frameError} playing={replayPlaying} onSeek={seekReplayTick} onPause={pauseReplay} onToggle={toggleReplay} onRecords={actor=>{const target=actorTarget(frame,view,actor,'action');if(target)recordNavigation.navigate(target);}}/>} header={<div className="network-header"><div className="segmented"><button aria-pressed={graphMode==='network'} className={graphMode === 'network' ? 'active' : ''} onClick={() => setGraphMode('network')}><NetworkIcon size={15}/> Network</button><button aria-pressed={graphMode==='team'} className={graphMode === 'team' ? 'active' : ''} onClick={() => setGraphMode('team')}><Users size={15}/> Organization</button></div></div>}><div className="graph-context"><span>{view === 'truth' ? 'Full network, including computers agents have not discovered' : 'Only what this agent has discovered'}</span><span>{graphMode === 'network' ? 'Connections do not guarantee access' : frame?.communication_topology?'Lines show saved communication links':'Lines show configuration fallback'}</span></div>{frame && <Network frame={frame} run={active} view={view} mode={graphMode} selected={graphMode==='team'?(focus??selected):selected} focus={focus} actionTarget={actionTarget} actionZone={mapTarget?.zone} targetText={frame&&mapAction?.proposal.target?actionTargetLabel(frame,view,mapAction):null} onSelect={select} onSelectActor={selectStoryAgent}/>}{!frame && <div className="graph loading" role="status">{frameError ? 'Saved state unavailable.' : 'Loading saved state…'}</div>}{showAdvanced&&graphMode==='network'&&view!=='truth'&&frame?.engine_profile==='enterprise_cc4_research'&&<p className="graph-evidence-note">Arrows show recorded connection tests. Dashed lines use old or reported information. Red means a test timed out. An earlier response does not guarantee access now.</p>}<div className="graph-legend">{graphMode==='team'?<><span>Agent{frame&&Object.keys(frame.private_views).length!==1?'s':''}{active.architecture==='hierarchy'?' · purple Coordinator':''}</span>{frame?.communication_topology&&<><span>Active communication</span>{frame.communication_topology.some(link=>!link.active)&&<span>Interrupted · red dashed</span>}</>}<span>Number = visible delivered messages · — = unavailable</span></>:<><span><i className="legend-dot muted"/>{focus?'No recorded active session':'No access'}</span><span><i className="legend-dot access"/>Basic access</span><span><i className="legend-dot privileged"/>Administrator access</span>{focus&&<span>Grey · Access not recorded</span>}<span>◇ Router</span></>}<span className="graph-tip">Click a node to inspect · scroll to zoom</span></div></MapWorkspace>
+          } inspector={<CaseFileHeader frame={frame} view={view} focus={focus} onClearFocus={clearAgentFocus} selectedLabel={selectedLabel} selectedActor={selectedAgent?selected:null} action={selectedActionRecord} onInspector={()=>setInspectorRequest(value=>value+1)} onAction={()=>{if(selectedActionIndex!==null)recordNavigation.navigate({tab:0,keys:[recordKey('action',selectedActionIndex)],explanation:'Opened the selected saved action record. Other records remain available.'});}} onClearAction={()=>{setActionChoice(null);recordNavigation.clear();}} onNavigate={recordNavigation.navigate}/>} investigation={<InvestigationPanel frame={frame} view={view} focus={focus} runId={active.id} pending={framePending} latestSavedStep={active.tick} onSeekStep={step=>{pauseReplay();seekReplayTick(step);}} inspector={<aside className="inspector" aria-label="Case file Inspector"><div className="panel-heading"><Layers3 size={16}/><h2>Inspector</h2></div><div className="inspector-body">{!selected && <div className="inspector-start"><h3>Investigate this step</h3><p>{frame ? 'Open Actions to review this step, or select an agent or host for details.' : 'Waiting for the requested saved frame.'}</p></div>}{selectedHost&&identity&&<HostInspector host={selectedHost} identity={identity} actorView={actorView} focus={focus} truth={view==='truth'}/>}{selectedAgent && <><div className="eyebrow">PRIVATE WORKER STATE</div><h2>{agentName(selected!)} · {selected}</h2><dl><dt>Known addresses</dt><dd>{selectedAgent.native.known.ip_address.length}</dd><dt>Own sessions</dt><dd>{selectedAgent.native.sessions.length}</dd><dt>Saved inbox entries</dt><dd>{selectedAgent.inbox?.length??'Not recorded'}</dd></dl><details><summary>What this agent knows</summary><pre>{JSON.stringify(selectedAgent.native, null, 2)}</pre></details><details><summary>Delivered inbox only</summary><pre>{JSON.stringify(selectedAgent.inbox,null,2)}</pre></details></>}{selected && view !== 'truth' && (selected === 'Coordinator' || workerIds.includes(selected) && selected !== view) && <p>Choose this agent’s view or Full network to inspect its records.</p>}{selected === 'Coordinator' && view === 'truth' && <><div className="eyebrow">COGNITIVE COORDINATOR</div><h2>Delivered reports only</h2><p>The coordinator assigns work but does not control computers.</p><details><summary>Recorded coordinator state</summary><pre>{JSON.stringify(frame?.coordinator, null, 2)}</pre></details></>}</div></aside>} selection={selected} inspectorRequest={inspectorRequest} onSelectAction={selectAction} selectedAction={selectedActionIndex}/>} />
           <section className="advanced-run"><button className="advanced-toggle" aria-expanded={showAdvanced} aria-controls="advanced-run-details" onClick={()=>setShowAdvanced(v=>!v)}><Settings2 size={16}/>{showAdvanced?'Hide advanced details':'Advanced details'}<ChevronRight className={showAdvanced?'expanded':''} size={16}/></button>
           {showAdvanced && <div id="advanced-run-details" className="advanced-run-body">
           <div className="metric-strip"><div><span>{view==='truth'?'WORLD FINGERPRINT':'PRIVATE EVIDENCE VIEW'}</span><strong className="mono small">{view==='truth' ? active.world_id?.slice(0, 12) || '—' : view}</strong></div></div>

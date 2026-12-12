@@ -159,15 +159,20 @@ export function overviewLayout(zones:LayoutZone[],links:Link[],size:CanvasSize,f
 
 export function organizationPositions(actors:string[],coordinator:boolean,size:CanvasSize) {
   const positions=new Map<string,Point>();
-  const width=Math.max(220,size.width-120),height=Math.max(180,size.height-105);
-  const columns=Math.max(1,Math.min(actors.length,Math.floor(width/114)));
-  const rows=Math.ceil(actors.length/columns);
-  const gapX=Math.min(200,width/Math.max(1,columns-1));
-  const gapY=Math.max(76,height/(rows+Number(coordinator)));
-  if(coordinator)positions.set('Coordinator',{x:size.width/2,y:38});
-  actors.forEach((actor,index)=>{
-    const row=Math.floor(index/columns),count=Math.min(columns,actors.length-row*columns);
-    positions.set(actor,{x:size.width/2+(index%columns-(count-1)/2)*gapX,y:38+gapY*(row+Number(coordinator))});
-  });
+  const center=size.width/2;
+  if(coordinator||actors.length<=2){
+    // A single worker row avoids peers sitting on a coordinator spoke.
+    const gap=actors.length>1?Math.max(84,Math.min(160,(size.width-74)/(actors.length-1))):0;
+    const row=coordinator?Math.max(155,Math.min(250,size.height*.68)):size.height/2;
+    if(coordinator)positions.set('Coordinator',{x:center,y:52});
+    actors.forEach((actor,i)=>positions.set(actor,{x:center+(i-(actors.length-1)/2)*gap,y:row}));
+  }else{
+    // A convex peer ring leaves no unrelated peer on a straight connection.
+    const radius=Math.max(100,Math.min(size.width,size.height)*.34);
+    actors.forEach((actor,i)=>{
+      const angle=-Math.PI/2+2*Math.PI*i/actors.length;
+      positions.set(actor,{x:center+Math.cos(angle)*radius,y:size.height/2+Math.sin(angle)*radius});
+    });
+  }
   return positions;
 }

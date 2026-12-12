@@ -44,7 +44,7 @@ function EvidenceSections({frame,view,prefix,focus}:{frame:Frame;view:string;pre
   </div>;
 }
 
-export default function InvestigationPanel({frame,view,runId,focus,pending=false,inspector,selection=null,inspectorRequest=0,onSelectAction,selectedAction}: {frame:Frame|null;view:string;runId:string;focus?:string|null;pending?:boolean;inspector?:ReactNode;selection?:string|null;inspectorRequest?:number;onSelectAction?:(action:Action,index:number)=>void;selectedAction?:number|null}) {
+export default function InvestigationPanel({frame,view,runId,focus,pending=false,inspector,selection=null,inspectorRequest=0,onSelectAction,selectedAction,latestSavedStep,onSeekStep}: {frame:Frame|null;view:string;runId:string;focus?:string|null;pending?:boolean;inspector?:ReactNode;selection?:string|null;inspectorRequest?:number;onSelectAction?:(action:Action,index:number)=>void;selectedAction?:number|null;latestSavedStep?:number;onSeekStep?:(step:number)=>void}) {
   const [active,setActive]=useState(0),[focused,setFocused]=useState(0);
   const nav=useRecordNavigation();
   useNavigationFocus(active,n=>{setActive(n);setFocused(n);});
@@ -95,8 +95,8 @@ export default function InvestigationPanel({frame,view,runId,focus,pending=false
           </div></>}
         {active===1&&<MessageEvidence frame={frame} view={view} focus={focus} pending={pending} expanded={openMessages} onExpanded={expandMessage}/>}
         {active===2&&(frame?<EvidenceSections frame={frame} view={view} focus={focus} prefix={id}/>:<p>No saved frame loaded.</p>)}
-        {active===3&&<TimelineEvidence frame={frame} view={view} focus={focus}/>}
-        {active===4&&<>{inspector}{!selection&&<nav className="r4-inspector-index" aria-label="Available investigation records"><div>{[{index:0,label:'Actions',count:counts[0]},{index:1,label:'Messages',count:counts[1]},{index:2,label:'Evidence',count:null}].map(item=><button key={item.index} type="button" onClick={()=>{nav?.clear();setActive(item.index);setFocused(item.index);refs.current[item.index]?.focus();}}>{item.label}<span>{item.count===null?'Available records':`${item.count} available`}</span></button>)}</div></nav>}</>}
+        {active===3&&<TimelineEvidence frame={frame} view={view} focus={focus} latestSavedStep={latestSavedStep} onSeekStep={onSeekStep}/>}
+        {active===4&&<>{inspector}{!selection&&<nav className="r4-inspector-index" aria-label="Available investigation records"><strong>Jump to records</strong><div>{[{index:0,label:'Actions',count:counts[0]},{index:1,label:'Messages',count:counts[1]},{index:2,label:'Evidence',count:null}].map(item=><button key={item.index} type="button" onClick={()=>{nav?.clear();setActive(item.index);setFocused(item.index);refs.current[item.index]?.focus();}}>Open {item.label}<span>{item.count===null?'Available records':`${item.count} available`}</span></button>)}</div></nav>}</>}
       </div>}
     </section>)}
   </section>;

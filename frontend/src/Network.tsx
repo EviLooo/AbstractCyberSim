@@ -8,9 +8,10 @@ import {defaultTopologyLevel,networkLayout,organizationPositions,overviewLayout}
 import {focusedAccess,zoneRelations} from './laboratory/networkContext';
 import ZoneOverview,{ZoneLinks,ZoneNode,type TopologyLevel} from './laboratory/ZoneOverview';
 
+import {agentActivityDescription,compareRecordedAccess,organizationActivity,recordedAccess,zoneActivity} from './laboratory/recordedActivity';
 import {nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
 
-type ScreenLabel={id:string;label:string;x:number;y:number;width:number;nodeSize:number;kind:'host'|'group'|'edge'|'aggregate';zoneId?:string;color?:string;router?:boolean;caption?:boolean;glyphSize?:number};
+type ScreenLabel={id:string;label:string;x:number;y:number;width:number;nodeSize:number;kind:'host'|'group'|'edge'|'aggregate';zoneId?:string;color?:string;router?:boolean;caption?:boolean;glyphSize?:number;description?:string};
 type Camera={zoom:number;pan:cytoscape.Position;fitted:boolean;manual:boolean;size:{width:number;height:number};positions:Map<string,cytoscape.Position>};
 type Props={frame:Frame;run:Run;view:string;mode:'network'|'team';selected?:string|null;focus?:string|null;actionTarget?:string|null;actionZone?:string|null;targetText?:string|null;onSelect:(id:string|null)=>void;onSelectActor?:(id:string)=>void};
 
@@ -22,6 +23,9 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
   const [searchOpen,setSearchOpen]=useState(false);
   const searchInput=useRef<HTMLInputElement>(null);
   const searchToggle=useRef<HTMLButtonElement>(null);
+  const frameRef=useRef(frame);
+  const refreshLabels=useRef<(()=>void)|null>(null);
+  useLayoutEffect(()=>{frameRef.current=frame;},[frame]);
   const fitCommand=useRef<(()=>void)|null>(null),touchCamera=useRef<(()=>void)|null>(null);
   const cameras=useRef(new Map<string,Camera>());
   const projection=useMemo(()=>projectNetwork(frame,view),[frame,view]);
@@ -29,17 +33,32 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
   const zonesById=useMemo(()=>new Map(projection.zones.map(z=>[z.id,z])),[projection]);
   const access=useMemo(()=>focusedAccess(frame,view,focus,projection.hosts),[frame,view,focus,projection]);
   const relations=useMemo(()=>zoneRelations(projection,view!=='truth'),[projection,view]);
+  const knownAccess=useMemo(()=>recordedAccess(frame,view,focus,projection),[frame,view,focus,projection]);
   const summaries=useMemo(()=>{
     const result=new Map(projection.zones.map(zone=>[zone.id,{hosts:0,basic:0,administrators:0}]));
     for(const host of projection.hosts){
       const summary=result.get(host.subnet);
       if(!summary)continue;
       summary.hosts++;
-      if(access.get(host.id)?.level==='basic')summary.basic++;
-      if(access.get(host.id)?.level==='administrator')summary.administrators++;
+      const level=knownAccess.get(host.id)?.level;
+      if(level==='basic')summary.basic++;
+      if(level==='administrator')summary.administrators++;
     }
     return result;
-  },[projection,access]);
+  },[projection,knownAccess]);
+  const zonesThisStep=useMemo(()=>mode==='network'?zoneActivity(frame,view,focus,projection):new Map(),[frame,view,focus,projection,mode]);
+  const teamThisStep=useMemo(()=>mode==='team'?organizationActivity(frame,view):new Map(),[frame,view,mode]);
+  const accessScope=JSON.stringify([run.id,view,focus]);
+  const previousAccess=useRef<{scope:string;tick:number;access:typeof knownAccess}|null>(null);
+  const [accessChange,setAccessChange]=useState<{frame:Frame;scope:string;from:number;counts:Map<string,number>}|null>(null);
+  useLayoutEffect(()=>{
+    const previous=previousAccess.current;
+    previousAccess.current={scope:accessScope,tick:frame.tick,access:knownAccess};
+    if(previous?.scope===accessScope&&previous.tick===frame.tick)return;
+    setAccessChange(previous?.scope===accessScope&&Math.abs(previous.tick-frame.tick)===1
+      ?{frame,scope:accessScope,from:previous.tick,counts:compareRecordedAccess(knownAccess,previous.access)}:null);
+  },[frame,knownAccess,accessScope]);
+  const currentChanges=accessChange?.frame===frame&&accessChange.scope===accessScope?accessChange:null;
   const scope=JSON.stringify([run.id,view]);
   const [zoneFocus,setZoneFocus]=useState<{scope:string;id:string}|null>(null);
   const [preference,setPreference]=useState<{scope:string;level:TopologyLevel}>(()=>({scope,level:defaultTopologyLevel(projection.hosts,projection.zones)}));
@@ -85,13 +104,31 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
     if(host&&(overview||focusedZone&&focusedZone.id!==host.subnet)&&zonesById.has(host.subnet))setZoneFocus({scope,id:host.subnet});
   },[selected,mode,hostsById,zonesById,overview,focusedZone,scope]);
 
+  const visibleZones=focusedZone?[focusedZone]:projection.zones;
+  const visibleHosts=focusedZone?projection.hosts.filter(h=>h.subnet===focusedZone.id):projection.hosts;
+  const visibleIds=new Map(visibleHosts.map(host=>[host.id,host.subnet]));
+  const groupId=(id:string)=>'zone-'+id;
+  const links:cytoscape.ElementDefinition[]=scene==='team'?projectTeam(frame,run,frame.tick).map(link=>{
+    const messages=view==='truth'?frame.messages:frame.private_views[view]?.inbox;
+    const label=String((Array.isArray(messages)?projectLinkCount(frame,view,link.sender,link.recipient):null)??'—');
+    const status=!frame.communication_topology?'Configured link · availability not recorded':link.active?'Active link':'Interrupted link';
+    const description=`${agentName(link.sender)} → ${agentName(link.recipient)} · ${status} · ${label==='—'?'Delivered count unavailable':label+' recorded deliveries'}`;
+    return {data:{id:link.sender+'-to-'+link.recipient,source:link.sender,target:link.recipient,label,description},
+      classes:['communication-link',!frame.communication_topology?'configured':link.active?'':'interrupted'].join(' ')};
+  }):overview?relations.map(r=>({
+    data:{id:'relation-'+JSON.stringify([r.source,r.target]),source:groupId(r.source),target:groupId(r.target),count:r.count},
+    classes:['zone-relation',view!=='truth'?'observed-probe':'',r.reported||r.stale?'reported-probe':'',r.failed===r.count?'failed-probe':''].join(' '),
+  })):projection.edges.filter(edge=>visibleIds.has(edge.source)&&visibleIds.has(edge.target)).map(edge=>({
+    data:{...edge,label:edge.label??''},
+    classes:[visibleIds.get(edge.source)!==visibleIds.get(edge.target)?'inter-zone':'',edge.evidence_id?'observed-probe':'',edge.reported||edge.stale?'reported-probe':'',edge.failed?'failed-probe':''].join(' '),
+  }));
+  const inventory=scene==='team'?actors:[visibleZones.map(z=>z.id).sort(),overview?[]:visibleHosts.map(h=>[h.id,h.subnet,h.router]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))];
+  const key=JSON.stringify([sceneKey,run.architecture,inventory]);
+  const structureKey=JSON.stringify([key,links.map(({data})=>JSON.stringify([data.id,data.source,data.target])).sort()]);
+
   useLayoutEffect(()=>{
     const canvas=container.current;
     if(!canvas)return;
-    const visibleZones=focusedZone?[focusedZone]:projection.zones;
-    const visibleHosts=focusedZone?projection.hosts.filter(h=>h.subnet===focusedZone.id):projection.hosts;
-    const inventory=scene==='team'?actors:overview?visibleZones.map(z=>z.id).sort():visibleHosts.map(h=>[h.id,h.subnet]).sort((a,b)=>a[0].localeCompare(b[0]));
-    const key=JSON.stringify([sceneKey,run.architecture,inventory]);
     const camera=cameras.current.get(key);
     const initialRect=canvas.getBoundingClientRect();
     let size=camera?.size??{width:initialRect.width,height:initialRect.height};
@@ -102,24 +139,17 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
     };
     let geometry=geometryFor(size.width,size.height);
     const pos=(id:string,fallbackKey=id)=>camera?.positions.get(id)??geometry.positions.get(fallbackKey);
-    const groupId=(id:string)=>'zone-'+id;
     const elements:cytoscape.ElementDefinition[]=[];
     if(overview){
       for(const zone of visibleZones)elements.push({data:{id:groupId(zone.id),zoneId:zone.id,label:zone.label,color:'#dce8f4'},position:pos(groupId(zone.id),zone.id),selectable:false,classes:'aggregate-zone'});
-      for(const r of relations)elements.push({data:{id:'relation-'+JSON.stringify([r.source,r.target]),source:groupId(r.source),target:groupId(r.target),count:r.count},classes:['zone-relation',view!=='truth'?'observed-probe':'',r.reported||r.stale?'reported-probe':'',r.failed===r.count?'failed-probe':''].join(' ')});
     }else if(scene!=='team'){
       for(const cell of geometry.cells)elements.push({data:{id:groupId(cell.id),zoneId:cell.id,label:cell.label,zoneWidth:Math.max(1,cell.width-24),zoneHeight:Math.max(1,cell.height-24)},selectable:false,classes:'zone'});
-      const visibleIds=new Map(visibleHosts.map(host=>[host.id,host.subnet]));
       const parents=new Set(visibleZones.map(z=>z.id));
       for(const host of visibleHosts)elements.push({data:{id:host.id,label:host.target?host.label+'\n[target]':host.label,...(parents.has(host.subnet)?{parent:groupId(host.subnet)}:{}),color:host.color},position:pos(host.id),classes:host.router?'router':''});
-      for(const e of projection.edges){
-        if(!visibleIds.has(e.source)||!visibleIds.has(e.target))continue;
-        elements.push({data:{...e,label:e.label??''},classes:[visibleIds.get(e.source)!==visibleIds.get(e.target)?'inter-zone':'',e.evidence_id?'observed-probe':'',e.reported||e.stale?'reported-probe':'',e.failed?'failed-probe':''].join(' ')});
-      }
     }else{
-      for(const id of [...Object.keys(frame.private_views),...(hierarchy?['Coordinator']:[])])elements.push({data:{id,label:agentName(id),color:id==='Coordinator'?'#6b4b98':'#366661'},position:pos(id)});
-      for(const link of projectTeam(frame,run,frame.tick))elements.push({data:{id:link.sender+'-to-'+link.recipient,source:link.sender,target:link.recipient,label:String(projectLinkCount(frame,view,link.sender,link.recipient)??'—')},classes:link.active?'communication-link':'communication-link interrupted'});
+      for(const id of [...actors,...(hierarchy?['Coordinator']:[])])elements.push({data:{id,label:agentName(id),color:id==='Coordinator'?'#6b4b98':'#366661'},position:pos(id)});
     }
+    elements.push(...links);
     cy.current?.destroy();
     const instance=cytoscape({container:canvas,elements,style:[
       {selector:'node',style:{'background-color':'data(color)','width':32,'height':32,'border-width':2,'border-color':'#fff','overlay-opacity':0}},
@@ -130,6 +160,7 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
       {selector:'edge.inter-zone,edge.zone-relation',style:{width:2,'line-color':'#6586a8','z-index':2}},
       {selector:'node:selected',style:{'border-color':'#b85a37','border-width':4}},
       {selector:'edge.communication-link',style:{'target-arrow-shape':'triangle','target-arrow-color':'#8ba49a','control-point-step-size':30}},
+      {selector:'edge.configured',style:{'line-style':'dashed','line-color':'#96a4b5','target-arrow-color':'#96a4b5'}},
       {selector:'edge.interrupted',style:{'line-color':'#a74327','target-arrow-color':'#a74327','line-style':'dashed'}},
       {selector:'edge.observed-probe',style:{'target-arrow-shape':'triangle','target-arrow-color':'#476c91','line-color':'#476c91'}},
       {selector:'edge.reported-probe',style:{'line-style':'dashed'}},
@@ -178,11 +209,15 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
         const label=String(edge.data('label')??'');
         if(!label||scene==='devices'&&hosts.length>18&&instance.zoom()<.9)return;
         const a=edge.source().renderedPosition(),b=edge.target().renderedPosition(),length=Math.hypot(b.x-a.x,b.y-a.y)||1;
-        const x=(a.x+b.x)/2-(b.y-a.y)/length*12,y=(a.y+b.y)/2+(b.x-a.x)/length*12;
-        if(Number.isFinite(x)&&Number.isFinite(y))next.push({id:edge.id(),label,x,y,width:180,nodeSize:0,kind:'edge'});
+        // Use the rendered curve for direction counters when available.
+        const midpoint=scene==='team'&&instance.container()?edge.renderedMidpoint():null;
+        const x=midpoint&&Number.isFinite(midpoint.x)?midpoint.x:(a.x+b.x)/2-(b.y-a.y)/length*12;
+        const y=midpoint&&Number.isFinite(midpoint.y)?midpoint.y:(a.y+b.y)/2+(b.x-a.x)/length*12;
+        if(Number.isFinite(x)&&Number.isFinite(y))next.push({id:edge.id(),label,x,y,width:180,nodeSize:0,kind:'edge',description:edge.data('description')});
       });
-      setLabels({frame,key:sceneKey,labels:next});
+      setLabels({frame:frameRef.current,key:sceneKey,labels:next});
     };
+    refreshLabels.current=updateLabels;
     instance.on('pan zoom position select unselect',updateLabels);
     const applyGeometry=()=>{
       instance.batch(()=>{
@@ -221,22 +256,30 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
       instance.nodes().forEach(node=>{if(!node.hasClass('zone'))positions.set(node.id(),{...node.position()});});
       cameras.current.delete(key);cameras.current.set(key,{fitted,manual,size,zoom:instance.zoom(),pan:{...instance.pan()},positions});
       if(cameras.current.size>24)cameras.current.delete(cameras.current.keys().next().value!);
-      fitCommand.current=null;touchCamera.current=null;instance.destroy();cy.current=null;
+      fitCommand.current=null;touchCamera.current=null;refreshLabels.current=null;instance.destroy();cy.current=null;
     };
-    // Focus and record choice recolor this scene without rebuilding its graph or camera.
-  },[frame,projection,relations,actors,hierarchy,run.id,run.architecture,view,scene,sceneKey,scope,overview,focusedZone,onSelect,onSelectActor]);
+    // A new frame only replaces the renderer when its visible topology changes.
+  },[structureKey,onSelect,onSelectActor]);
 
   useLayoutEffect(()=>{
     const instance=cy.current;
     if(!instance)return;
-    instance.nodes().unselect();
-    if(selectedIndex>=0&&selected)instance.getElementById(selected).select();
-  },[selected,selectedIndex,frame,sceneKey]);
-  useLayoutEffect(()=>{
-    const instance=cy.current;
-    if(mode!=='network'||!instance||overview)return;
-    instance.batch(()=>projection.hosts.forEach(host=>instance.getElementById(host.id).data('color',access.get(host.id)?.color??host.color)));
-  },[access,projection,mode,overview,sceneKey]);
+    instance.batch(()=>{
+      if(mode==='network'){
+        visibleZones.forEach(zone=>instance.getElementById(groupId(zone.id)).data('label',zone.label));
+        if(!overview)visibleHosts.forEach(host=>instance.getElementById(host.id).data({
+          label:host.target?host.label+'\n[target]':host.label,color:access.get(host.id)?.color??host.color,
+        }));
+      }
+      for(const {data,classes} of links){
+        const edge=instance.getElementById(data.id!);
+        edge.data(data);edge.classes(classes??'');
+      }
+      instance.nodes().unselect();
+      if(selectedIndex>=0&&selected)instance.getElementById(selected).select();
+    });
+    refreshLabels.current?.();
+  },[frame,access,selected,selectedIndex,structureKey]);
 
   const changeZoom=(factor:number)=>{
     const instance=cy.current;if(!instance)return;
@@ -276,27 +319,33 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
       <div className="r4-map-labels">{labels.map(label=>{
         if(label.kind==='aggregate'){
           const zone=zonesById.get(label.zoneId!),summary=summaries.get(label.zoneId!);
-          return zone&&summary?<ZoneNode key={label.id} zone={zone} x={label.x} y={label.y} {...summary} target={targetZone===zone.id} open={()=>openZone(zone.id)}/>:null;
+          return zone&&summary?<ZoneNode key={label.id} zone={zone} x={label.x} y={label.y} {...summary} target={targetZone===zone.id} activity={zonesThisStep.get(zone.id)} changes={currentChanges?.counts.get(zone.id)} comparisonStep={currentChanges?.from} open={()=>openZone(zone.id)}/>:null;
         }
         if(label.kind==='group'){
           const isTarget=!actionTarget&&targetZone===label.zoneId;
           return <button type="button" className="r4-map-annotation zone" key={label.id} data-proposal-target={isTarget||undefined} style={{left:label.x,top:label.y,maxWidth:label.width}} title={label.label} aria-label={`Open zone ${label.label}${isTarget?', recorded proposal target':''}`} onClick={()=>{if(label.zoneId)openZone(label.zoneId);}}>{shortZoneLabel(label.label)}</button>;
         }
-        if(label.kind==='edge')return <span key={label.id} className="r4-map-annotation edge" style={{left:label.x,top:label.y,maxWidth:label.width}} title={label.label}>{label.label}</span>;
+        if(label.kind==='edge')return <span key={label.id} className="r4-map-annotation edge" style={{left:label.x,top:label.y,maxWidth:label.width}} title={label.description??label.label} role={label.description?'img':undefined} aria-label={label.description}>{label.label}</span>;
         const state=access.get(label.id),host=hostsById.get(label.id),full=label.label.replaceAll('\n',' · ');
         const knownHostname=mode==='network'&&(view==='truth'||frame.private_views[view]?.native.known.hostname.includes(label.id));
+        const activity=mode==='team'?teamThisStep.get(label.id):undefined;
         const title=(display.get(label.id)?.label??full)+(knownHostname&&full!==label.id?' · '+label.id:'')+(state?' · '+state.label:'');
         const Icon=label.router?Router:/^SERVER\b/.test(label.label)?Server:Monitor;
         return <span key={label.id}>
           {mode==='network'&&<button type="button" aria-label={`Select ${display.get(label.id)?.label??full} on network`} title={title} onClick={()=>selectNode(label.id)} className={'r4-node-icon'+(label.router?' router':'')+(selected===label.id?' selected':'')} data-access={state?.label} style={{left:label.x,top:label.y,width:label.glyphSize,height:label.glyphSize,background:state?.color??host?.color??label.color}}><Icon size={Math.max(12,Math.min(18,(label.glyphSize??30)-7))} aria-hidden="true"/></button>}
           {mode==='network'&&actionTarget===label.id&&<span className="r4-target-ring" aria-label="Recorded action target; access state unchanged" style={{left:label.x,top:label.y,width:Math.max(label.nodeSize,label.glyphSize??0)+12,height:Math.max(label.nodeSize,label.glyphSize??0)+12}}/>}
-          {(mode==='team'||label.caption||selected===label.id||actionTarget===label.id)&&<button type="button" className="r4-map-label" aria-label={`Inspect ${full}`} title={title} onClick={()=>selectNode(label.id)} style={{left:label.x,top:label.y+Math.max(label.glyphSize??30,label.nodeSize)/2+5,maxWidth:label.width}}><span>{label.label.split('\n')[0]}</span>{selected===label.id&&label.label.includes('\n')&&<small>{label.label.split('\n').slice(1).join(' · ')}</small>}</button>}
+          {(mode==='team'||label.caption||selected===label.id||actionTarget===label.id)&&<button type="button" className="r4-map-label" aria-label={`Inspect ${full}`} title={activity?agentActivityDescription(label.id,activity):title} data-recorded-activity={activity?true:undefined} onClick={()=>selectNode(label.id)} style={{left:label.x,top:label.y+Math.max(label.glyphSize??30,label.nodeSize)/2+5,maxWidth:label.width}}><span>{activity&&<i className="r4-agent-activity-dot" aria-hidden="true"/>}{label.label.split('\n')[0]}</span>{selected===label.id&&label.label.includes('\n')&&<small>{label.label.split('\n').slice(1).join(' · ')}</small>}</button>}
         </span>;
       })}</div>
       {!choices.length&&<p className="graph-empty">No nodes are available in this view at this tick.</p>}
     </div>
     {mode==='network'&&(targetZone||actionTarget&&hostsById.has(actionTarget))&&<p className="r4-target-note">Dashed outline: recorded proposal target · access state unchanged.</p>}
+    {overview&&(zonesThisStep.size>0||!!currentChanges?.counts.size)&&<p className="r4-network-note">Act. = proposals targeting the zone this step. Δ = host access differs from the last adjacent viewed step.</p>}
     {mode==='network'&&!focusedZone&&relations.length>0&&<ZoneLinks zones={projection.zones} relations={relations} truth={view==='truth'}/>}
+    {mode==='team'&&teamThisStep.size>0&&<details className="r4-network-note r4-organization-activity">
+      <summary>Recorded agent activity · this step</summary>
+      <ul>{choices.filter(({id})=>teamThisStep.has(id)).map(({id})=><li key={id}>{agentActivityDescription(id,teamThisStep.get(id))}</li>)}</ul>
+    </details>}
     {mode==='team'&&!frame.communication_topology&&<p className="r4-network-note">Saved configuration only: link availability was not recorded in this frame.</p>}
   </>;
 }

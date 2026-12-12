@@ -19,7 +19,7 @@ afterEach(cleanup);
 
 test('history and recent status agree on legacy errors; creation and short ID disambiguate same-name runs',()=>{
   const {run}=createWorkbenchFixture();
-  const error={...run,id:'1'.repeat(32),status:'completed',error:'Synthetic failure',termination_reason:'runtime_error',tick:1};
+  const error={...run,id:'1'.repeat(32),status:'completed',error:'Synthetic failure',termination_reason:'runtime_error',tick:1,created_at:'2026-01-01T02:00:00+03:00'};
   const budget={...run,id:'2'.repeat(32),status:'completed',error:'Synthetic budget',termination_reason:'token_budget',created_at:''};
   const runs=[error,budget],noop=vi.fn();
   render(<WorkbenchShell page="runs" onNavigate={noop} runs={runs} onOpenRun={noop} connected onHelp={noop}>
@@ -29,7 +29,7 @@ test('history and recent status agree on legacy errors; creation and short ID di
   expect(within(rows[1]).getByText('Stopped with an error').className).toBe('status errored');
   expect(within(rows[1]).getByText('1 step')).toBeTruthy();
   expect(within(rows[1]).getByText('11111111')).toBeTruthy();
-  expect(within(rows[1]).getByText(/Jan|2026/).getAttribute('datetime')).toBe('2026-01-01T00:00:00.000Z');
+  expect(within(rows[1]).getByText('31 Dec 2025, 23:00').getAttribute('datetime')).toBe('2025-12-31T23:00:00.000Z');
   expect(within(rows[2]).getByText('AI token budget reached').className).toBe('status token_budget');
   expect(within(rows[2]).getByText('Not recorded')).toBeTruthy();
   const recent=screen.getByText('Recent environments').closest('details')!;
@@ -111,8 +111,10 @@ test('missing objectives are explicit and evidence keeps source and target separ
   expect(objectives.textContent).not.toContain('Agent 2');
   const row=container.querySelector('[data-record-key="research-0-1"]')!;
   expect(row).toBeTruthy();
-  expect(row.textContent).toContain('Target10.0.0.2');
-  expect(row.textContent).toContain('Source host: '+OWN_HOST);
+  expect(row.textContent).toContain(`Target${OBSERVED_HOST} · 10.0.0.0/24 · 10.0.0.2`);
+  expect(row.textContent).toContain(`Source host: ${OWN_HOST} · 10.0.0.0/24 · 10.0.0.1`);
+  expect(row.querySelector('pre')?.textContent).toContain('"host": "10.0.0.2"');
+  expect(row.querySelector('pre')?.textContent).toContain(`"source_host": "${OWN_HOST}"`);
   expect(row.textContent).toContain('test-own-probe');
   expect(container.textContent).not.toContain(PEER_EVIDENCE);
 });

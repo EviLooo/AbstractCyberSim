@@ -1,20 +1,24 @@
 import {ChevronLeft,Network as ZoneIcon} from 'lucide-react';
 import type {LayoutZone} from './networkLayout';
 import {shortZoneLabel} from './nodeLabels';
+import type {ZoneActivity} from './recordedActivity';
 import type {ZoneRelation} from './networkContext';
 
 export type TopologyLevel='overview'|'devices';
 
-export function ZoneNode({zone,x,y,hosts,basic,administrators,target,open}: {
-  zone:LayoutZone;x:number;y:number;hosts:number;basic:number;administrators:number;target:boolean;open:()=>void;
+export function ZoneNode({zone,x,y,hosts,basic,administrators,target,activity,changes,comparisonStep,open}: {
+  zone:LayoutZone;x:number;y:number;hosts:number;basic:number;administrators:number;target:boolean;activity?:ZoneActivity;changes?:number;comparisonStep?:number;open:()=>void;
 }) {
   const accessText=[basic?`${basic} basic access`:null,administrators?`${administrators} administrator access`:null].filter(Boolean).join(', ');
-  const title=`${zone.label} · ${hosts} ${hosts===1?'host':'hosts'}${accessText?' · '+accessText:''}${target?' · recorded proposal target':''}`;
-  return <button type="button" className="r4-topology-zone" aria-label={`Open zone ${zone.label}: ${hosts} available ${hosts===1?'host':'hosts'}${accessText?', '+accessText:''}${target?', recorded proposal target':''}`} title={title}
-    data-proposal-target={target||undefined} style={{left:x,top:y}} onClick={open}>
+  const activityText=activity?`${activity.count} recorded ${activity.count===1?'proposal':'proposals'} targeting this zone at this step: ${[...activity.outcomes].map(([outcome,count])=>count+' '+outcome).join(', ')}`:null;
+  const changeText=changes?`${changes} host ${changes===1?'access state differs':'access states differ'} from viewed step ${comparisonStep}`:null;
+  const annotations=[activityText,changeText].filter(Boolean).join(' · ');
+  const title=`${zone.label} · ${hosts} ${hosts===1?'host':'hosts'}${accessText?' · '+accessText:''}${target?' · recorded proposal target':''}${annotations?' · '+annotations:''}`;
+  return <button type="button" className="r4-topology-zone" aria-label={`Open zone ${zone.label}: ${hosts} available ${hosts===1?'host':'hosts'}${accessText?', '+accessText:''}${target?', recorded proposal target':''}${annotations?', '+annotations:''}`} title={title}
+    data-proposal-target={target||undefined} data-recorded-activity={activity?true:undefined} data-access-change={changes||undefined} style={{left:x,top:y}} onClick={open}>
     <span className="r4-topology-port"><ZoneIcon size={15} aria-hidden="true"/></span>
     <strong>{shortZoneLabel(zone.label)}</strong>
-    <small>{hosts} {hosts===1?'host':'hosts'}{basic>0&&<span className="r4-zone-access basic" title={`${basic} hosts with basic access`}>{basic}</span>}{administrators>0&&<span className="r4-zone-access administrator" title={`${administrators} hosts with administrator access`}>{administrators}</span>}</small>
+    <small>{hosts} {hosts===1?'host':'hosts'}{basic>0&&<span className="r4-zone-access basic" title={`${basic} hosts with basic access`}>{basic}</span>}{administrators>0&&<span className="r4-zone-access administrator" title={`${administrators} hosts with administrator access`}>{administrators}</span>}{activity&&<span className="r4-zone-activity" title={activityText??undefined}>{activity.count} act.</span>}{changes? <span className="r4-zone-change" title={changeText??undefined}>Δ{changes}</span>:null}</small>
   </button>;
 }
 

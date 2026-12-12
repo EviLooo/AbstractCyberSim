@@ -142,11 +142,11 @@ test('Latest invalidates pending replay and displays actual loaded tick, not a f
 
 test('saved Replay advances and stops at its limit without reviving stale context or adding an end request',async()=>{
   runs=runs.map(r=>({...r,tick:1}));await mount();
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
   expect(context().textContent).toContain('Viewing step 0');expect(screen.getByRole('button',{name:'Pause saved replay'})).toBeTruthy();
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});expect(context().textContent).toContain('Viewing step 1');
   const requests=frameRequests;await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
-  expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();expect(frameRequests).toBe(requests);
+  expect(screen.getByRole('button',{name:'Restart saved replay from step 0'})).toBeTruthy();expect(frameRequests).toBe(requests);
   expect(context().textContent).toContain('Viewing step 1');expect(window.location.search).toContain('tick=1');
 });
 
@@ -260,7 +260,7 @@ test('F-SA-02 restored coordinator selection waits for run metadata before valid
 test('slow playback waits for each committed frame; failed steps keep the accepted view and can be retried',async()=>{
   await mount();
   defer=true;
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
   const zero=pending.at(-1)!;
   expect(zero.tick).toBe(0);
   const count=frameRequests;
@@ -277,4 +277,91 @@ test('slow playback waits for each committed frame; failed steps keep the accept
   expect(pending.at(-1)).not.toBe(one);await finish(pending.at(-1)!);
   expect(context().textContent).toContain('Viewing step 1');
   expect(document.querySelector('.workbench-map .graph')).toBeTruthy();
+});
+
+
+test('pause and resume keep the committed step and cancel the pending timer',async()=>{
+  await mount();
+  await tick(1);
+  const replay=screen.getByRole('region',{name:'Saved replay'});
+  const press=async(name:string)=>await act(async()=>{fireEvent.click(within(replay).getByRole('button',{name}));});
+  await press('Play saved replay');
+  await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
+  expect(context().textContent).toContain('Viewing step 2 of 4');
+  await press('Pause saved replay');
+  const count=frameRequests;
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
+  expect(frameRequests).toBe(count);
+  await press('Play saved replay');
+  await press('Pause saved replay');
+  await press('Play saved replay');
+  expect(context().textContent).toContain('Viewing step 2 of 4');
+  await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
+  expect(context().textContent).toContain('Viewing step 3 of 4');
+  expect(frameRequests).toBe(count+1);
+});
+
+test('seeking backward during playback pauses, then Play continues from the chosen frame',async()=>{
+  await mount();
+  await tick(3);
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await tick(1);
+  expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();
+  const requests=frameRequests;
+  await act(async()=>{await vi.advanceTimersByTimeAsync(600);});
+  expect(frameRequests).toBe(requests);
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
+  expect(context().textContent).toContain('Viewing step 2 of 4');
+  expect(frameRequests).toBe(requests+1);
+});
+
+test('a Timeline jump from delivery back to observation keeps the lens and valid host, preserving the frame on failure',async()=>{
+  await mount();
+  fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});
+  chooseHost(OWN_HOST);
+  fireEvent.click(screen.getByRole('tab',{name:'Timeline'}));
+  const records=screen.getByRole('region',{name:'Investigation records'});
+  const observed=within(records).getByRole('button',{name:'View observed step 3'});
+  defer=true;
+  await act(async()=>{fireEvent.click(observed);});
+  const jump=pending.at(-1)!;
+  expect(jump.tick).toBe(3);
+  expect(within(records).getByText('Recorded tracks in saved frame t4')).toBeTruthy();
+  await finish(jump,3,'Missing synthetic historical frame',404);
+  expect(within(records).getByText('Recorded tracks in saved frame t4')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('Missing synthetic historical frame');
+  await act(async()=>{fireEvent.click(within(records).getByRole('button',{name:'View observed step 3'}));});
+  await finish(pending.at(-1)!);
+  expect(within(records).getByText('Recorded tracks in saved frame t3')).toBeTruthy();
+  expect(context().textContent).toContain('Viewing step 3 of 4');
+  expect(window.location.search).toContain('view=Red_0');
+  expect(window.location.search).toContain('selection='+OWN_HOST);
+});
+
+test('short desktop moves the one replay strip above the persistent map and preserves open Usage accounting',async()=>{
+  vi.stubGlobal('innerWidth',1440);vi.stubGlobal('innerHeight',1000);
+  fixture.frame.cognition={is_llm:true,provider:'openai',calls:7,charged_tokens:900,per_actor_usage:{Red_0:{charged_tokens:120},Red_1:{charged_tokens:330}}};
+  await mount();
+  const replay=screen.getByRole('region',{name:'Saved replay'}),map=screen.getByLabelText('CybORG network graph');
+  const usage=screen.getByRole('region',{name:'Usage accounting'}),summary=within(usage).getByText('Usage accounting');
+  const events=within(replay).getByRole('button',{name:'Recorded action markers'});
+  fireEvent.click(events);events.focus();fireEvent.click(summary);
+  expect(map.compareDocumentPosition(replay)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  for(const [width,height] of [[1010,761],[1280,720],[1180,1000],[768,1000],[1440,1000]]){
+    await act(async()=>{vi.stubGlobal('innerWidth',width);vi.stubGlobal('innerHeight',height);window.dispatchEvent(new Event('resize'));});
+    expect(screen.getAllByRole('region',{name:'Saved replay'})).toEqual([replay]);
+    expect(screen.getByLabelText('CybORG network graph')).toBe(map);
+    expect(Boolean(replay.compareDocumentPosition(map)&Node.DOCUMENT_POSITION_FOLLOWING)).toBe(width>900&&height<=800);
+    expect(events.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(events);
+    expect(summary.closest('details')!.open).toBe(true);
+    expect(within(usage).getByText('TEAM ACCOUNTED TOKENS')).toBeTruthy();
+    expect(within(usage).getByText('900')).toBeTruthy();
+  }
+  fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_0'}});
+  expect(within(usage).getByText('OWN ACCOUNTED TOKENS')).toBeTruthy();
+  expect(within(usage).getByText('120')).toBeTruthy();
+  expect(within(usage).queryByText('900')).toBeNull();
+  expect(within(usage).queryByText('330')).toBeNull();
 });
