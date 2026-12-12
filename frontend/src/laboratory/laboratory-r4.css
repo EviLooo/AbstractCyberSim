@@ -219,6 +219,7 @@
 .r4-record-card>strong{font-size:13px}
 .r4-record-card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:5px 0 0}
 .r4-record-card dl>div{min-width:0}
+.r4-record-card :is(dt,dd){display:block;width:auto;text-align:start}
 .r4-record-card dt,.r4-record-card dd>small{font-size:11px;color:var(--ui-muted)}
 .r4-record-card dt{font-weight:650}
 .r4-record-card dd{margin:1px 0 0;font-size:12px}
