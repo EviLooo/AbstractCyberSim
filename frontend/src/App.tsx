@@ -22,7 +22,7 @@ import {actorTarget,recordKey} from './investigationNavigationProjection';
 import {InvestigationNavigationProvider,useInvestigationNavigation} from './InvestigationNavigation';
 import HelpDialog from './ui/HelpDialog';
 import HostInspector from './laboratory/HostInspector';
-import {nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
+import {hostSummary,nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
 import SimpleSetup from './SimpleSetup';
 import RunOverview from './RunOverview';
 import SavedConfiguration from './SavedConfiguration';
@@ -296,7 +296,7 @@ export default function App() {
   const visibleHost=selectedProjection?.hosts.find(h=>h.id===selectedHost?.id);
   const visibleZone=selectedProjection?.zones.find(z=>z.id===visibleHost?.subnet);
   const identity=frame&&visibleHost?nodeLabel(frame,view,visibleHost,visibleZone?shortZoneLabel(visibleZone.label):undefined):null;
-  const selectedLabel=selectedHost?(identity?.label??null):(selectedAgent||focus===selected&&!!focus)?`${agentName(selected!)} · ${selected}`:selected==='Coordinator'&&view==='truth'?'Coordinator':null;
+  const selectedLabel=selectedHost?(identity?hostSummary(identity):null):(selectedAgent||focus===selected&&!!focus)?`${agentName(selected!)} · ${selected}`:selected==='Coordinator'&&view==='truth'?'Coordinator':null;
   const summary = frame && (view==='truth' || frame.private_views[view]) ? projectSummary(frame,view) : null;
   const manualView = currentFrame?.private_views[manualActor];
   const manualControllers = manualView?.native.sessions.filter(s=>s.active&&s.controller) ?? [];

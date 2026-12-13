@@ -44,7 +44,7 @@ afterEach(async()=>{
 });
 async function mount(){await act(async()=>{render(<StrictMode><App/></StrictMode>);});await act(async()=>{await vi.advanceTimersByTimeAsync(250);});}
 const context=()=>screen.getByRole('region',{name:'Investigation context'});
-async function tick(n:number){await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:String(n)}});});return pending.at(-1)!;}
+async function tick(n:number){await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:String(n)}});});return pending.at(-1)!;}
 async function finish(p:Pending,tick=p.tick,canary='',status=200){
   const frame:Frame=structuredClone(fixture.frame);frame.tick=tick;if(canary)frame.actions[0].proposal.rationale=canary;
   await act(async()=>{p.finish(response(status===200?frame:{detail:canary},status));});
@@ -159,7 +159,7 @@ test('out-of-order metadata polling cannot rewind loaded frame context after a n
   expect(context().textContent).toContain('Viewing step 5');const requests=frameRequests;
   await act(async()=>{oldRead(response(oldRuns));});
   expect(context().textContent).toContain('Viewing step 5');expect(frameRequests).toBe(requests);
-  expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
+  expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe('5');
 });
 
 
@@ -173,7 +173,7 @@ test('F-SA-01 overlapping slow polls settle ticks 5 through 8 while a newer requ
     runs=runs.map(r=>({...r,tick:value}));
     await act(async()=>{previous(response(runs));});
     expect(context().textContent).toContain(`Viewing step ${value}`);
-    expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe(String(value));
+    expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe(String(value));
     previous=newest;
   }
 });
@@ -327,13 +327,13 @@ test('a Timeline jump from delivery back to observation keeps the lens and valid
   await act(async()=>{fireEvent.click(observed);});
   const jump=pending.at(-1)!;
   expect(jump.tick).toBe(3);
-  expect(within(records).getByText('Recorded tracks in saved frame t4')).toBeTruthy();
+  expect(within(records).getByText('Recorded tracks for step 4')).toBeTruthy();
   await finish(jump,3,'Missing synthetic historical frame',404);
-  expect(within(records).getByText('Recorded tracks in saved frame t4')).toBeTruthy();
+  expect(within(records).getByText('Recorded tracks for step 4')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toContain('Missing synthetic historical frame');
   await act(async()=>{fireEvent.click(within(records).getByRole('button',{name:'View observed step 3'}));});
   await finish(pending.at(-1)!);
-  expect(within(records).getByText('Recorded tracks in saved frame t3')).toBeTruthy();
+  expect(within(records).getByText('Recorded tracks for step 3')).toBeTruthy();
   expect(context().textContent).toContain('Viewing step 3 of 4');
   expect(window.location.search).toContain('view=Red_0');
   expect(window.location.search).toContain('selection='+OWN_HOST);

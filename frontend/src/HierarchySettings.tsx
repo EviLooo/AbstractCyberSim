@@ -1,6 +1,6 @@
 import type {EpisodeConfig} from './types';
 export const hierarchyLabels:Record<string,string> = {
-  action_v1:'Original · exact actions',objectives_v2:'Ours · verified goals',pr4_v2:'Yazeed / PR #4 · flexible goals',
+  action_v1:'Original · exact actions',objectives_v2:'Verified worker goals',pr4_v2:'Yazeed / PR #4 · flexible goals',
 };
 export function hierarchyLabel(mode?:string){return hierarchyLabels[mode??'action_v1']??mode??'Hierarchy';}
 export default function HierarchySettings({team,onChange,advanced=false}:{team:EpisodeConfig['team'];onChange:(team:EpisodeConfig['team'])=>void;advanced?:boolean}){

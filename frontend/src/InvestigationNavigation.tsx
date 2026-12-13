@@ -1,4 +1,5 @@
 import {agentName} from './language';
+import {ArrowUpRight} from 'lucide-react';
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Frame } from './types';
 import {actorAvailability,actorTarget,citationTarget,type NavigationTarget,type RecordFamily} from './investigationNavigationProjection';
@@ -57,7 +58,12 @@ export function EvidenceCitations({ids,compact=false,returnTo}:{ids:unknown;comp
       <ul aria-label="Linked evidence">{citations.filter(c=>c.target).map(({id,target},i)=>{
         const kinds=[...new Set(available.filter(r=>r.evidence_id===id).map(r=>r.kind))];
         const label=kinds.length===1?kinds[0].replaceAll('_',' '):'Evidence';
-        return <li key={i}><button type="button" className="record-link" title={String(id)} aria-label={`Open evidence ${id} (${target!.keys.length} available records)`} onClick={()=>nav!.navigate({...target!,returnTo})}><span>{label} · {target!.keys.length} {target!.keys.length===1?'matching record':'matching records'}</span><code>{String(id)}</code></button></li>;
+        const count=target!.keys.length;
+        return <li key={i}><button type="button" className="record-link" aria-label={`Open evidence ${id} (${count} available records)`} onClick={()=>nav!.navigate({...target!,returnTo})}>
+          <span className="r4-citation-meta"><strong>{label}</strong><span> · {count} {count===1?'matching record':'matching records'}</span></span>
+          <span className="r4-citation-id">Citation ID: <code>{String(id)}</code></span>
+          <ArrowUpRight className="r4-citation-open" size={13} aria-hidden="true"/>
+        </button></li>;
       })}</ul>
       {!!ids.length&&<details className="citation-technical"><summary>{unmatched.length?`${unmatched.length} unresolved citations · `:''}Citation IDs & availability</summary><ul aria-label="Recorded evidence citations">{citations.map(({id,target},i)=><li key={i}><span>{typeof id==='string'&&id.length?id:'Invalid or empty citation'} · {target?`${target.keys.length} exact matching records`:'no exact match in the loaded step and lens'}</span></li>)}</ul></details>}
     </div>;

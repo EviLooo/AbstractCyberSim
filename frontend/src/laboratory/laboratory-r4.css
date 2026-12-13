@@ -43,22 +43,24 @@
 .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:0}
 .r4-agent-card{min-width:0;border:1px solid var(--ui-border);border-radius:9px;background:white;overflow:hidden}
 .r4-agent-card.selected{border-color:#779ce7;box-shadow:inset 3px 0 #245bd7;background:#f8faff}
-.workbench-shell .r4-laboratory .agent-activity{display:grid;gap:9px;width:100%;border:0;box-shadow:none;border-radius:0;background:transparent;padding:12px 13px 8px;min-height:0;text-align:left}
+.workbench-shell .r4-laboratory .agent-activity{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:6px;width:100%;border:0;box-shadow:none;border-radius:0;background:transparent;padding:10px 13px 6px;min-height:0;text-align:left}
 .r4-agent-identity{display:flex;align-items:center;gap:9px;min-width:0}
-.workbench-shell .r4-laboratory .r4-agent-identity strong{display:block;font-size:14px;font-weight:650}
-.workbench-shell .r4-laboratory .r4-agent-identity small{display:block;font:11px/1.5 Consolas,monospace;color:var(--ui-muted)}
+.r4-agent-identity>span:last-child{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:5px;min-width:0}
+.workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:14px;font-weight:650}
+.workbench-shell .r4-laboratory .r4-agent-identity small{font-size:11px;line-height:1.4;color:var(--ui-muted)}
 .r4-avatar{display:grid;place-items:center;width:29px;height:29px;border-radius:8px;background:#e7f1ee;color:#366661;flex:none}
 .r4-avatar.coordinator{background:#f8eee9;color:#a74327}
 .r4-agent-latest{display:grid;gap:2px;min-width:0;font-size:12px}
 .workbench-shell .r4-laboratory .r4-agent-latest strong{font-size:13px;font-weight:600;line-height:1.4}
-.r4-agent-latest>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.4}
+.r4-agent-target{overflow-wrap:anywhere;text-wrap:pretty;line-height:1.4}
 .r4-agent-outcome{justify-self:start;font-size:11px;line-height:1.4;padding:3px 6px;border-radius:4px;color:#43526b;background:#eef2f8}
 .r4-agent-outcome.TRUE{background:#e8f3ec;color:#256044}
 .r4-agent-outcome.IN_PROGRESS{background:#edf3ff;color:#245bd7}
 .r4-agent-outcome.FALSE,.r4-agent-outcome.rejected{background:#fff2da;color:#805019}
 .r4-agent-goal{padding:0 13px 10px;font-size:12px;min-width:0}
-.r4-agent-goal>span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ui-muted)}
-.workbench-shell .r4-agent-goal>p{font-size:12px;margin:3px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.r4-goal-caption{font-size:11px;font-weight:600;color:var(--ui-muted)}
+.r4-goal-zone{display:block;font-size:11px;color:var(--ui-muted)}
+.workbench-shell .r4-agent-goal>p{font-size:12px;line-height:1.35;margin:0 0 2px;overflow-wrap:anywhere}
 .workbench-shell .r4-agent-goal summary{font-size:11px;min-height:24px;padding:2px 0}
 .workbench-shell .r4-agent-goal details p{font-size:12px;overflow-wrap:anywhere}
 .workbench-shell .r4-laboratory .objective-details{margin-top:8px;padding:6px 8px}
@@ -151,7 +153,7 @@
 .workbench-shell .r4-laboratory .compact-citations{margin:6px 0;font-size:12px}
 .workbench-shell .r4-laboratory .compact-citations ul{margin:2px 0;padding:0;gap:5px}
 .workbench-shell .r4-laboratory .compact-citations li{border:0;padding:0;overflow-wrap:anywhere}
-.workbench-shell .r4-laboratory .compact-citations .record-link{min-height:28px;display:inline-flex;justify-content:flex-start;text-align:left;font-size:12px;padding:4px 7px;border-radius:5px;background:#f0f4fc;color:#2453a3;width:100%}
+.workbench-shell .r4-laboratory .compact-citations .record-link{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:start;text-align:left;white-space:normal;min-width:0;min-height:28px;font-size:12px;padding:4px 7px;border-radius:5px;background:#f0f4fc;color:#2453a3;width:100%}
 .workbench-shell .r4-laboratory .citation-technical summary{font-size:11px;min-height:25px}
 .workbench-shell .r4-laboratory .evidence-index{display:flex;flex-wrap:wrap;gap:5px;font-size:11px;margin-bottom:10px}
 .workbench-shell .r4-laboratory .investigation-evidence-layout{display:block}
@@ -270,9 +272,7 @@
  .workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:13px}
  .r4-agent-identity .r4-avatar{width:25px;height:25px}
  .workbench-shell .r4-laboratory .r4-agent-identity small{font-size:11px}
- .r4-agent-latest>strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .r4-agent-latest>span{display:none}
- .r4-agent-goal{padding:0 10px 5px}.r4-agent-goal>span,.workbench-shell .r4-agent-goal>p{display:none}
+ .r4-agent-goal{padding:0 10px 5px}
  .workbench-shell .r4-laboratory .objective-details{padding:2px 8px;margin:4px 0 0}
 }
 @media(max-width:1100px){
@@ -312,7 +312,7 @@
  .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:clamp(120px,13vw,182px) minmax(0,1fr) clamp(264px,27vw,350px);grid-template-areas:"agents map case";gap:12px}
  .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:minmax(0,1fr);gap:6px}
  .workbench-shell .r4-laboratory .agent-activity{padding:6px 9px;gap:3px;justify-items:start}
- .workbench-shell .r4-laboratory .r4-agent-identity small,.workbench-shell .r4-laboratory .r4-agent-goal{display:none}
+ .workbench-shell .r4-laboratory .r4-agent-goal{padding:0 9px 3px}
  .workbench-shell .r4-laboratory .network-panel{min-width:0}
  .workbench-shell .r4-laboratory .r4-mission-summary,.workbench-shell .r4-laboratory .objective-details{padding:2px 8px;margin:2px 0}
  .workbench-shell .r4-laboratory .graph-node-picker{max-width:85px;min-width:65px}
@@ -361,8 +361,14 @@
 .r4-laboratory .r4-inspected-fields dd{margin:0;overflow-wrap:anywhere}
 .r4-laboratory .r4-inspected-name{margin:0 0 4px;font-size:15px}
 .r4-laboratory .r4-field-caption,.r4-laboratory .r4-record-shortcuts small{display:block;font-size:11px;color:var(--ui-muted)}
-.r4-laboratory .compact-citations li .record-link{display:grid;text-align:left;white-space:normal;min-width:0;gap:1px}
+.r4-citation-meta{grid-column:1;grid-row:1}
+.r4-citation-id{grid-column:1;grid-row:2}
+.r4-laboratory .compact-citations .r4-citation-meta strong{font-weight:600;text-transform:capitalize}
+.r4-citation-id{font-size:11px}
+.r4-citation-open{grid-column:2;grid-row:1}
 .r4-laboratory .compact-citations li code{font-size:11px;overflow-wrap:anywhere;color:inherit}
+.r4-saved-fields{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.r4-timeline-clock::first-letter{text-transform:uppercase}
 .r4-evidence-host strong{font-weight:650}
 
 .workbench-shell .r4-laboratory .laboratory-summary>div>small{display:block;color:var(--ui-muted);font-size:11px;line-height:1.2}

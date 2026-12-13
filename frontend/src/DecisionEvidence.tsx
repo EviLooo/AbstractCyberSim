@@ -8,7 +8,7 @@ export default function DecisionEvidence({frame,view,focus}:{frame:Frame|null;vi
   if(!frame?.diagnostics)return null;
   const data=projectDecisions(frame,view);
   const decisions=Object.entries(data.decisions).map(([actor,d],i)=>({actor,d,i})).filter(({actor,d})=>includesActor(actor,view,focus)&&(!focus||d.actor===actor));
-  return <section className="mission-evidence"><div className="panel-heading"><h2>Decision diagnostics at tick {frame.tick}</h2><span>{view==='truth'?'Saved behavior and structure':'Own decision only'}</span></div>
+  return <section className="mission-evidence"><div className="panel-heading"><h2>Decision diagnostics at step {frame.tick}</h2><span>{view==='truth'?'Saved behavior and structure':'Own decision only'}</span></div>
     <p className="field-hint">These saved records explain programmed agents’ choices. They do not show that the challenge is realistic or that AI performs better.</p>
     {!focus&&data.structure && <details><summary>Environment structure and limits</summary><pre>{JSON.stringify(data.structure,null,2)}</pre></details>}
     {!focus&&data.behavior && <details><summary>Behavior counts from saved frames</summary><pre>{JSON.stringify(data.behavior,null,2)}</pre></details>}

@@ -286,7 +286,7 @@ test('100-step replay identifies the accepted frame and places only its authoriz
   frame.actions=[{actor:'Red_0',proposal:{action:'Probe',target:OBSERVED_HOST},valid:true,rejection:null,outcome:'UNKNOWN',native_action:'SYNTHETIC'}];
   render(<ReplayStrip frame={frame} view="Red_0" latest={100} requested={4} pending={false} playing={false} onSeek={vi.fn()} onPause={vi.fn()} onToggle={vi.fn()} onRecords={vi.fn()}/>);
   expect(screen.getByRole('button',{name:'View saved step 4'}).getAttribute('aria-current')).toBe('step');
-  expect(screen.getByRole('slider',{name:'Replay tick'}).getAttribute('aria-valuetext')).toBe('Loaded step 4 of 100');
+  expect(screen.getByRole('slider',{name:'Replay step'}).getAttribute('aria-valuetext')).toBe('Displayed step 4 of 100');
   fireEvent.click(screen.getByRole('button',{name:'Recorded action markers'}));
   const markers=screen.getAllByRole('button',{name:/^Open \d+ available action records/});
   expect(markers).toHaveLength(1);expect(markers[0].style.left).toBe('4%');

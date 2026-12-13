@@ -44,7 +44,7 @@ afterEach(async()=>{
 });
 async function mount(){await act(async()=>{render(<StrictMode><App/></StrictMode>);});await act(async()=>{await vi.advanceTimersByTimeAsync(250);});}
 const context=()=>screen.getByRole('region',{name:'Investigation context'});
-async function tick(n:number){await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:String(n)}});});return pending.at(-1)!;}
+async function tick(n:number){await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:String(n)}});});return pending.at(-1)!;}
 async function finish(p:Pending,tick=p.tick,canary='',status=200){
   const frame:Frame=structuredClone(fixture.frame);frame.tick=tick;if(canary)frame.actions[0].proposal.rationale=canary;
   await act(async()=>{p.finish(response(status===200?frame:{detail:canary},status));});

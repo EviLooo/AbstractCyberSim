@@ -13,7 +13,7 @@ test.each(['Red_0','Red_1'])('%s objectives do not even read the other worker st
  const workers:NonNullable<Frame['objective_workers']>={[actor]:objective(actor)};
  Object.defineProperty(workers,peer,{enumerable:true,get(){throw new Error('Peer objective must not be read');}});
  render(<ObjectiveProgress frame={{...f.frame,objective_workers:workers}} view={actor}/>);
- expect(screen.getByText(new RegExp(actor+' SECRET TARGET'))).toBeTruthy();
+ expect(screen.getByText(new RegExp(actor+' SECRET TARGET'),{selector:'strong'})).toBeTruthy();
  expect(document.body.textContent).not.toContain(peer+' SECRET');
 });
 test.each(['Red_0','Red_1'])('mounted private %s excludes peer targets and investigative records',async actor=>{

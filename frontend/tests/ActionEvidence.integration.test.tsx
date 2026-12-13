@@ -23,7 +23,7 @@ test.each(['TRUE', 'FALSE', 'UNKNOWN', 'IN_PROGRESS'])('keeps accepted validatio
   expect(row.getByText('Accepted', { exact: true })).toBeTruthy();
   expect(row.getByText(outcome, { exact: true })).toBeTruthy();
   expect(row.getByText('Recorded reason: TEST_RECORDED_REASON')).toBeTruthy();
-  expect(row.getByText('Frame tick 4')).toBeTruthy();
+  expect(row.getByText('Saved at: Step 4')).toBeTruthy();
   expect(row.getByText('Target: TEST_TARGET')).toBeTruthy();
   expect(row.getByText('Source session 2')).toBeTruthy();
   expect(row.getByText('Native action, checks & changes').parentElement?.hasAttribute('open')).toBe(false);
@@ -75,7 +75,7 @@ test('private view excludes peer actions, technical details and deferred proposa
 
 test('empty private view does not disclose whether another worker acted or claim a paused world', () => {
   const { rerender } = render(<ActionEvidence frame={frameWith(action({ actor: 'Red_1' }))} view="Red_0"/>);
-  expect(screen.getByText('No recorded actions for this view at this tick.')).toBeTruthy();
+  expect(screen.getByText('No recorded actions for this view at this step.')).toBeTruthy();
   expect(document.body.textContent).not.toContain('Red_1');
   expect(document.body.textContent).not.toContain('paused');
   rerender(<ActionEvidence frame={null}/>);

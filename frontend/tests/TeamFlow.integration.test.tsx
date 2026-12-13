@@ -33,8 +33,8 @@ async function click(name:string|RegExp){await act(async()=>{fireEvent.click(scr
 test('checkpoint resume continues the same run at its saved checkpoint; replay never invokes execution',async()=>{
  runs[0]={...runs[0],status:'stopped'};
  await mount();expect((screen.getByRole('button',{name:'Resume this run from step 3'})as HTMLButtonElement).disabled).toBe(false);
- await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'1'}}));
- await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'4'}}));
+ await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:'1'}}));
+ await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:'4'}}));
  expect(posts).toEqual([]);
  await click('Resume this run from step 3');expect(posts).toEqual([{path:`/api/runs/${TEST_RUN_ID}/resume?tick=3`,body:undefined}]);
  expect(window.location.search).toContain('run='+TEST_RUN_ID);expect(screen.getByRole('heading',{level:1}).textContent).toBe('RESUMED');
@@ -75,8 +75,8 @@ test('a poll begun before an explicit step cannot rewind the accepted run/frame 
  await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const stale=delayedRuns.at(-1)!;
  await click('Step');expect(screen.getByRole('region',{name:'Investigation context'}).textContent).toContain('Viewing step 4');
  // Mock frame endpoint here is fixed at t4; the actual requested latest run tick is t5.
- expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
- await act(async()=>{stale(reply(oldRuns));});expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
+ expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe('5');
+ await act(async()=>{stale(reply(oldRuns));});expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe('5');
  expect(posts).toHaveLength(1);
 });
 

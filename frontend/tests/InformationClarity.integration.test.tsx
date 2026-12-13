@@ -1,0 +1,111 @@
+import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {afterEach,expect,test,vi} from 'vitest';
+import HierarchySettings from '../src/HierarchySettings';
+import InvestigationPanel from '../src/InvestigationPanel';
+import RunOverview from '../src/RunOverview';
+import TimelineEvidence from '../src/TimelineEvidence';
+import ReplayStrip from '../src/laboratory/ReplayStrip';
+import type {Frame} from '../src/types';
+import {createWorkbenchFixture,OBSERVED_HOST,PEER_HOST} from './fixtures/workbench.mock';
+
+afterEach(cleanup);
+function sampleFrame():Frame {
+  const {frame}=createWorkbenchFixture();
+  return {...frame,actions:[{actor:'Red_0',proposal:{action:'PrivilegeEscalate',session:0,rationale:'Synthetic saved proposal',target:'10.0.0.2'},native_action:'Synthetic record',valid:true,rejection:null,outcome:'FALSE'}]};
+}
+
+test('worker cards present target, outcome and goal without obscuring their original recorded fields',()=>{
+  const frame=sampleFrame(),select=vi.fn();
+  frame.objective_workers={Red_0:{objective_id:'goal-01',steps:2,status:'in_progress',note:'Saved progress note',objective:{goal:'gain_access',target:'10.0.0.2',scope:[OBSERVED_HOST],instructions:'Use the permitted target.',max_steps:5}}};
+  render(<RunOverview frame={frame} rail view="truth" onSelect={select}/>);
+  const activity=screen.getByRole('button',{name:/^Agent 1 · Worker · Privilege Escalate/});
+  expect(activity.textContent).toContain(`Target: ${OBSERVED_HOST}`);
+  expect(activity.textContent).toContain('Executed · failed');
+  expect(activity.textContent).not.toMatch(/Red_0|10\.0\.0\.2/);
+  fireEvent.click(activity);
+  expect(select).toHaveBeenCalledExactlyOnceWith('Red_0');
+  const card=within(activity.closest('article')!);
+  expect(card.getByText(`Gain access to ${OBSERVED_HOST}`,{exact:false})).toBeTruthy();
+  const details=card.getByText('Recorded details');
+  expect(details.closest('details')?.open).toBe(false);
+  fireEvent.click(details);
+  expect(details.closest('details')?.open).toBe(true);
+  for(const value of ['Red_0','10.0.0.2','gain_access','goal-01','Use the permitted target.','Saved objective status: in_progress'])
+    expect(card.getAllByText(value).length).toBeGreaterThan(0);
+});
+
+test('address-only knowledge and ambiguous addresses do not reveal native identities in card or action details',()=>{
+  const frame=sampleFrame();
+  frame.private_views.Red_0.native.known.hostname=frame.private_views.Red_0.native.known.hostname.filter(h=>h!==OBSERVED_HOST);
+  frame.objective_workers={Red_0:{objective_id:'own',steps:null,status:'active',note:'',objective:{goal:'gain_access',target:'10.0.0.2',scope:[],instructions:'',max_steps:4}},
+    Red_1:{objective_id:'peer',steps:null,status:'active',note:'PRIVATE_OBJECTIVE',objective:{goal:'gain_access',target:PEER_HOST,scope:[],instructions:'',max_steps:2}}};
+  const {container,rerender}=render(<><RunOverview frame={frame} rail view="Red_0" onSelect={vi.fn()}/><InvestigationPanel frame={frame} view="Red_0" runId="local"/></>);
+  fireEvent.click(screen.getByText('Recorded details'));
+  fireEvent.click(screen.getByText('Action details'));
+  expect(screen.getByRole('button',{name:/^Agent 1/}).textContent).toContain('Target: 10.0.0.2');
+  expect(container.textContent).not.toMatch(new RegExp(`${OBSERVED_HOST}|${PEER_HOST}|PRIVATE_OBJECTIVE`));
+  // An exact IP with two owners in the current map is still ambiguous.
+  const peer=frame.truth.hosts.find(h=>h.id===PEER_HOST)!;
+  peer.interfaces.push({'IP Address':'10.0.0.2'});
+  rerender(<RunOverview frame={{...frame}} rail view="truth" onSelect={vi.fn()}/>);
+  expect(screen.getByRole('button',{name:/^Agent 1/}).textContent).toContain('Target: 10.0.0.2');
+});
+
+test('Timeline titles retain distinct duplicate provenance, clock navigation, safe unknowns, and private scope',()=>{
+  const {frame}=createWorkbenchFixture(),seek=vi.fn();
+  const sample=frame.private_views.Red_0.research_evidence![1];
+  frame.private_views.Red_0.research_evidence=[
+    {...sample,response:'external_import_refused',evidence_id:'exact-1',observed_tick:1,received_tick:2},
+    {...sample,response:'external_import_refused',evidence_id:'exact-2',observed_tick:1,received_tick:2},
+    {...sample,response:'zz_unknown_probe_response',evidence_id:'unknown-id',observed_tick:3,received_tick:4},
+  ];
+  frame.private_views.Red_1.research_evidence=[{...sample,response:'timeout',evidence_id:'PEER_EVENT',origin:'Red_1'}];
+  const {rerender}=render(<TimelineEvidence frame={frame} view="Red_0" latestSavedStep={4} onSeekStep={seek}/>);
+  const rows=screen.getAllByText('Service refused external imports').map(el=>within(el.closest('li')!));
+  expect(rows).toHaveLength(2);
+  for(const [i,row] of rows.entries()){
+    expect(row.getByText('Agent 1')).toBeTruthy();
+    fireEvent.click(row.getByText('Recorded event details'));
+    expect(row.getByText(`exact-${i+1}`)).toBeTruthy();
+    expect(row.getByText('external_import_refused')).toBeTruthy();
+    expect(row.getByText('self_observed')).toBeTruthy();
+  }
+  fireEvent.click(rows[0].getByRole('button',{name:'View observed step 1'}));
+  fireEvent.click(rows[0].getByRole('button',{name:'View delivered step 2'}));
+  expect(seek.mock.calls).toEqual([[1],[2]]);
+  const unknown=within(screen.getByText('Recorded observation').closest('li')!);
+  fireEvent.click(unknown.getByText('Recorded event details'));
+  expect(unknown.getByText('zz_unknown_probe_response')).toBeTruthy();
+  expect(document.body.textContent).not.toContain('PEER_EVENT');
+  rerender(<TimelineEvidence frame={frame} view="Red_1"/>);
+  expect(screen.getByText('Probe timed out')).toBeTruthy();
+  expect(screen.queryByText('exact-1')).toBeNull();
+});
+
+test('an unlabelled Replay step can be requested while the last displayed state stays explicit',()=>{
+  const {frame}=createWorkbenchFixture(),seek=vi.fn(),pause=vi.fn();
+  const props={frame,view:'truth',latest:10,playing:false,onSeek:seek,onPause:pause,onToggle:vi.fn(),onRecords:vi.fn()};
+  const {rerender}=render(<ReplayStrip {...props} requested={null} pending={false}/>);
+  const slider=screen.getByRole('slider',{name:'Replay step'});
+  expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent).toContain('some saved steps may be missing');
+  expect(screen.queryByRole('button',{name:'View saved step 6'})).toBeNull();
+  fireEvent.change(slider,{target:{value:'6'}});
+  expect(pause).toHaveBeenCalledOnce();
+  expect(seek).toHaveBeenCalledExactlyOnceWith(6);
+  rerender(<ReplayStrip {...props} requested={6} pending/>);
+  expect(slider.getAttribute('aria-valuetext')).toBe('Viewing step 4, requested step 6 loading');
+  rerender(<ReplayStrip {...props} requested={6} pending={false} unavailable/>);
+  expect(slider.getAttribute('aria-valuetext')).toBe('Viewing step 4, requested step 6 unavailable');
+  expect(screen.getByRole('button',{name:'Retry saved step 6'})).toBeTruthy();
+});
+
+test('a clearer method label still writes the existing objective-method configuration value',()=>{
+  const {config}=createWorkbenchFixture(),change=vi.fn();
+  render(<HierarchySettings team={config.team} onChange={change}/>);
+  const select=screen.getByRole('combobox',{name:'Hierarchy implementation'});
+  expect((within(select).getByRole('option',{name:'Verified worker goals'}) as HTMLOptionElement).value).toBe('objectives_v2');
+  expect(within(select).getByRole('option',{name:/exact actions/})).toBeTruthy();
+  expect(within(select).getByRole('option',{name:/flexible goals/})).toBeTruthy();
+  fireEvent.change(select,{target:{value:'objectives_v2'}});
+  expect(change).toHaveBeenCalledExactlyOnceWith({...config.team,hierarchy_mode:'objectives_v2'});
+});

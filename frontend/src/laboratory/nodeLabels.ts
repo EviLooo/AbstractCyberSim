@@ -34,6 +34,11 @@ export function resolveHostReference(frame:Frame,view:string,reference:unknown,m
   return {key:host.id,subnet:host.subnet,...nodeLabel(frame,view,host,zone?shortZoneLabel(zone.label):undefined,reference)};
 }
 
-export function recordedHostLabel(frame:Frame,view:string,reference:string|null|undefined,map?:Projection) {
-  return resolveHostReference(frame,view,reference,map)?.label??(reference||'Not recorded');
+export function hostSummary(identity:Pick<ReturnType<typeof nodeLabel>,'name'|'zone'>) {
+  return [identity.name,identity.zone].filter(Boolean).join(' · ');
+}
+
+export function recordedHostSummary(frame:Frame,view:string,reference:string|null|undefined,map?:Projection) {
+  const identity=resolveHostReference(frame,view,reference,map);
+  return identity?hostSummary(identity):reference||'Not recorded';
 }

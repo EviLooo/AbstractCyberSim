@@ -70,7 +70,8 @@ test('recipient-based inbox navigation reveals records beyond latest 12, retains
 test('citation navigation reveals all exact duplicate IDs beyond latest 18 and retains nonmatching rows',()=>{
  const f=fixture();const first=f.private_views.Red_0.research_evidence![0];
  f.private_views.Red_0.research_evidence=Array.from({length:22},(_,i)=>({...first,evidence_id:i===0||i===1?'test-note-Red_0':'OTHER_'+i,text:i<2?'OLD_MATCH_'+i:'UNRELATED_RESEARCH_'+i}));
- render(<Harness frame={f}/>);const button=screen.getAllByRole('button',{name:/^Open evidence test-note-Red_0/})[0];button.focus();fireEvent.keyDown(button,{key:'Enter'}); // Native activation is covered by click; jsdom does not synthesize it.
+ render(<Harness frame={f}/>);const button=screen.getAllByRole('button',{name:/^Open evidence test-note-Red_0/})[0];
+ button.focus();fireEvent.keyDown(button,{key:'Enter'}); // Native activation is covered by click; jsdom does not synthesize it.
  fireEvent.click(button);
  expect(screen.getByRole('tab',{name:'Evidence'}).getAttribute('aria-selected')).toBe('true');expect(targets()).toHaveLength(2);expect(document.activeElement).toBe(targets()[0]);expect(targets()[0].textContent).toContain('OLD_MATCH_0');expect(targets()[1].textContent).toContain('OLD_MATCH_1');
  expect(document.querySelectorAll('[data-record-key^="research-"]')).toHaveLength(23);expect(document.body.textContent).toContain('UNRELATED_RESEARCH_21');expect(screen.getByRole('status').textContent).toContain('not a causal inference');

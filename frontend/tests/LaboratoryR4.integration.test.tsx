@@ -40,7 +40,9 @@ test('explicit action target, exact duplicate citation and clear do not change e
  const {calls}=await mount();const core=renderer.cores.at(-1)!,instances=renderer.cores.length;act(()=>{core.zoom(.8);core.pan({x:31,y:44});});const url=window.location.search,color=core.getElementById(OBSERVED_HOST).data('color');
  fireEvent.click(screen.getByRole('button',{name:/^Select action for Agent 1/}));expect(screen.getByRole('region',{name:'Selected action'}).textContent).toContain('Outcome unknown');expect(screen.getByLabelText('Recorded action target; access state unchanged')).toBeTruthy();
  expect(core.getElementById(OBSERVED_HOST).data('color')).toBe(color);expect(core.nodes(':selected')).toHaveLength(0);
- const citation=within(document.querySelector('[data-record-key="action-frame-0"]') as HTMLElement).getByRole('button',{name:'Open evidence R4-EXACT (2 available records)'});expect(within(citation).getByText('Evidence · 2 matching records')).toBeTruthy();expect(within(citation).getByText('R4-EXACT')).toBeTruthy();fireEvent.click(citation);
+ const citation=within(document.querySelector('[data-record-key="action-frame-0"]') as HTMLElement).getByRole('button',{name:'Open evidence R4-EXACT (2 available records)'});
+ expect(within(citation).getByText('Evidence')).toBeTruthy();expect(within(citation).getByText(/2 matching records/)).toBeTruthy();
+ expect(within(citation).getByText('Citation ID:',{exact:false})).toBeTruthy();expect(within(citation).getByText('R4-EXACT')).toBeTruthy();fireEvent.click(citation);
  expect(screen.getByRole('tab',{name:'Evidence'}).getAttribute('aria-selected')).toBe('true');expect(document.querySelectorAll('[data-record-highlight=true]')).toHaveLength(2);expect(screen.getByText('SECOND R4 MATCH')).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Clear record highlight'}));expect(document.querySelectorAll('[data-record-highlight=true]')).toHaveLength(0);expect(screen.getByLabelText('Recorded action target; access state unchanged')).toBeTruthy();
  expect(window.location.search).toBe(url);expect(core.pan()).toEqual({x:31,y:44});expect(core.zoom()).toBe(.8);expect(renderer.cores.length).toBe(instances);expect(screen.getByRole('button',{name:'Network'}).getAttribute('aria-pressed')).toBe('true');
@@ -57,7 +59,7 @@ test.each(['Red_0','Red_1'])('R4 retains private %s objectives records and actio
 
 test('replay clears action context and ring while preserving live-control safety',async()=>{
  const {calls}=await mount();fireEvent.click(screen.getByRole('button',{name:/^Select action for Agent 1/}));
- await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'1'}});});
+ await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:'1'}});});
  expect(screen.queryByRole('region',{name:'Selected action'})).toBeNull();expect(screen.queryByLabelText('Recorded action target; access state unchanged')).toBeNull();expect(screen.getByRole('region',{name:'Saved replay'}).textContent).toContain('Viewing step 1 of 4');
  expect(calls.filter(c=>c.method==='POST'&&c.path!=='/api/configs/validate')).toEqual([]);
 });
