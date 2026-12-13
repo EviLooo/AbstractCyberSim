@@ -44,6 +44,7 @@ test('Actions come first, technical disclosures are closed, and exact duplicate 
 
 test.each(['Red_0','Red_1'])('promoted metrics and goals stay scoped to %s; Story selection and resize preserve selection without execution',async actor=>{
   const f=createWorkbenchFixture(),peer=actor==='Red_0'?'Red_1':'Red_0';
+  const run={...f.run,hierarchy_mode:actor==='Red_0'?'objectives_v2':'pr4_v2'};
   const objective=(id:string)=>({objective_id:id,status:'active',steps:1,note:id+' NOTE',objective:{goal:'investigate',target:id+' PRIVATE GOAL',scope:[id],instructions:id+' PRIVATE INSTRUCTIONS',max_steps:4}});
   const frame={...f.frame,objective_workers:{[actor]:objective(actor),[peer]:objective(peer)}};
   vi.useFakeTimers();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
@@ -51,7 +52,7 @@ test.each(['Red_0','Red_1'])('promoted metrics and goals stay scoped to %s; Stor
   window.history.replaceState(null,'',`/?run=${TEST_RUN_ID}&view=${actor}`);
   const fetcher=vi.fn<typeof fetch>(async(input,init)=>{
     const path=new URL(String(input),window.location.origin).pathname;
-    if(path==='/api/runs')return new Response(JSON.stringify([f.run]));
+    if(path==='/api/runs')return new Response(JSON.stringify([run]));
     if(path==='/api/capabilities')return new Response(JSON.stringify(f.capabilities));
     if(path.endsWith('/frame'))return new Response(JSON.stringify(frame));
     if(path==='/api/configs/validate'&&init?.method==='POST')return new Response(String(init.body));

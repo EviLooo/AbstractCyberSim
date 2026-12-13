@@ -5,10 +5,11 @@ import {projectNetwork} from './projection';
 import {hostSummary,nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
 import RecordedHostFields from './laboratory/RecordedHostFields';
 import {ObjectiveRecordFields,ObjectiveSummary} from './laboratory/ObjectiveSummary';
+import ObjectiveProgress from './ObjectiveProgress';
 import {displayName} from './language';
 import {Bot,Network as OrganizationIcon} from 'lucide-react';
 
-export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatus,selected,rail=false,coordinator=false}:{frame:Frame;view:string;onSelect:(actor:string)=>void;onSelectTarget?:(host:string)=>void;runStatus?:string;selected?:string|null;rail?:boolean;coordinator?:boolean}) {
+export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatus,selected,rail=false,coordinator=false,supportsWorkerObjectives=false}:{frame:Frame;view:string;onSelect:(actor:string)=>void;onSelectTarget?:(host:string)=>void;runStatus?:string;selected?:string|null;rail?:boolean;coordinator?:boolean;supportsWorkerObjectives?:boolean}) {
   const data=projectOverview(frame,view);
   const status=runStatus??frame.status;
   const headline=displayName(status);
@@ -24,32 +25,42 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
     })}</ul>:<p>{view==='truth'?'No target host is identified in the saved map.':'No recorded mission target can be identified among this agent’s observed hosts.'}</p>}
     <p><strong>{headline}</strong> · {view==='truth'&&frame.tick===0&&!data.success&&!frame.score.mission?.failure&&!['completed','stopped','interrupted','errored'].includes(frame.status)?'This saved step shows the starting state.':data.detail}</p>{data.hold&&<p>{data.hold}</p>}
   </div>;
-  return <section className={'run-overview'+(data.success?' mission-complete':'')+(rail?' r4-agent-rail':'')} aria-label="Simulation overview">
+  // Use the projected actors so even the presence of a peer's goal isn't shown in a private lens.
+  const hasGoals=rail&&supportsWorkerObjectives&&data.agents.some(agent=>frame.objective_workers?.[agent.id]?.objective);
+  return <><section className={'run-overview'+(data.success?' mission-complete':'')+(rail?' r4-agent-rail':'')} aria-label="Simulation overview">
     {rail?<details className="r4-mission-summary"><summary>Mission · {data.targets} / {data.targetCount} {view==='truth'?'targets reached':'own targets reached'}</summary>{goal}</details>:<>{goal}<div className="overview-progress"><span className="overview-label">{view==='truth'?'Targets reached':'Targets reached by this agent'}</span><strong>{data.targets}<span> / {data.targetCount}</span></strong></div></>}
     <div className="agent-activities" aria-label="Agent activity">{data.agents.map(agent=>{
       const objective=frame.objective_workers?.[agent.id];
       const action=frame.actions?.find(action=>action.actor===agent.id);
-      const target=action?.proposal.target?actionTargetLabel(frame,view,action,projected):'Not recorded';
+      // The action contract requires a target for every proposal except Sleep.
+      const target=action&&action.proposal.action!=='Sleep'
+        ?action.proposal.target?actionTargetLabel(frame,view,action,projected):'Not recorded'
+        :null;
       const activity=action?actionName(action.proposal.action):agent.activity;
       const outcome=action?actionOutcome(action):agent.result;
-      const shownHost=rail&&objective?.objective&&action?visibleActionTarget(frame,view,action,projected):null;
+      const goalSummary=supportsWorkerObjectives&&objective?.objective?<><span className="r4-agent-field-label">Goal:</span>{' '}<ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={target?visibleActionTarget(frame,view,action??null,projected):null}/></>:null;
       return <article key={agent.id} className={'r4-agent-card'+(selected===agent.id?' selected':'')}>
         <button className={rail?'agent-activity r4-worker-activity':'agent-activity'} aria-pressed={selected===agent.id}
-          aria-label={rail?`${agent.name} · Worker · ${activity} · ${outcome} · Target: ${target}`:`${agent.name} · ${agent.activity} · ${agent.result}`} onClick={()=>onSelect(agent.id)}>
+          aria-label={rail?`${agent.name} · Worker · ${activity} · ${outcome}${target?` · Target: ${target}`:''}`:`${agent.name} · ${agent.activity} · ${agent.result}`} onClick={()=>onSelect(agent.id)}>
           {rail?<>
             <span className="r4-agent-identity"><span className="r4-avatar" aria-hidden="true"><Bot size={18}/></span><span><strong>{agent.name}</strong><small>Worker</small></span></span>
             <span className="r4-agent-action"><strong>{activity}</strong><small className={'r4-agent-outcome '+(action?.valid===false?'rejected':action?.outcome??'')}>{outcome}</small></span>
-            <span className="r4-agent-target"><span className="r4-agent-field-label">Target:</span> {target}</span>
+            {target&&<span className="r4-agent-target" title={target}><span className="r4-agent-field-label">Target:</span> {target}</span>}
           </>:<><strong>{agent.name}</strong><span>{agent.activity}</span><small>{agent.result}</small></>}
         </button>
-        {rail&&<div className="r4-agent-goal"><p><span className="r4-agent-field-label">Goal:</span>{' '}<ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={shownHost}/></p>
-          <details><summary>Recorded details</summary><div className="r4-saved-fields"><small>Agent ID: <code>{agent.id}</code></small>
+        {rail&&<div className="r4-agent-goal">
+          {goalSummary&&<p className="r4-agent-goal-summary">{goalSummary}</p>}
+          <details><summary>Recorded details</summary>
+            {goalSummary&&<p className="r4-agent-goal-in-details">{goalSummary}</p>}
+            <div className="r4-saved-fields"><small>Agent ID: <code>{agent.id}</code></small>
             {action&&<><small>Saved action: <code>{action.proposal.action}</code></small><RecordedHostFields frame={frame} view={view} reference={action.proposal.target} label="Action target" map={projected}/></>}
             <ObjectiveRecordFields frame={frame} view={view} state={objective} map={projected}/></div>
-            {objective&&<><p>{objective.objective?.instructions||'Instructions not recorded'}</p>{objective.objective?.completion_criteria&&<p>Completion claim criteria: {objective.objective.completion_criteria}</p>}{objective.note&&<p>{objective.note}</p>}<small>Saved objective status: {objective.status||'Not recorded'}</small></>}
+            {objective&&<>{objective.objective?<p>{objective.objective.instructions||'Instructions not recorded'}</p>:supportsWorkerObjectives&&objective.objective_id&&<p>Objective not recorded</p>}{objective.objective?.completion_criteria&&<p>Completion claim criteria: {objective.objective.completion_criteria}</p>}{objective.note&&<p>{objective.note}</p>}<small>Saved objective status: {objective.status||'Not recorded'}</small></>}
           </details>
         </div>}
       </article>;
     })}{rail&&coordinator&&view==='truth'&&<article className={'r4-agent-card'+(selected==='Coordinator'?' selected':'')}><button className="agent-activity" aria-pressed={selected==='Coordinator'} onClick={()=>onSelect('Coordinator')}><span className="r4-agent-identity"><span className="r4-avatar coordinator" aria-hidden="true"><OrganizationIcon size={18}/></span><span><strong>Coordinator</strong></span></span><span className="r4-agent-latest">Delivered reports only</span><small className="r4-agent-outcome">{frame.coordinator?`${Object.keys(frame.coordinator.delivered_reports).length} retained reports`:'Coordinator state not recorded'}</small></button></article>}</div>
-  </section>;
+  </section>
+    {hasGoals&&<details className="objective-details"><summary>Agent goals · recorded objectives</summary><ObjectiveProgress frame={frame} view={view}/></details>}
+  </>;
 }

@@ -66,6 +66,7 @@
 .workbench-shell .r4-agent-goal>p{font-size:12px;line-height:1.35;margin:0;overflow-wrap:anywhere}
 .workbench-shell .r4-agent-goal summary{font-size:11px;min-height:24px;padding:2px 0}
 .workbench-shell .r4-agent-goal details p{font-size:12px;overflow-wrap:anywhere}
+.r4-agent-goal-in-details{display:none}
 .workbench-shell .r4-laboratory .objective-details{margin-top:8px;padding:6px 8px}
 .workbench-shell .r4-laboratory .objective-details .results-panel{max-height:none;overflow:visible}
 .workbench-shell .r4-laboratory .objective-details table{display:block;overflow-wrap:anywhere}
@@ -267,11 +268,22 @@
  .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:minmax(0,1fr);gap:6px}
  .workbench-shell .r4-laboratory .r4-mission-summary{padding:2px 8px;margin:0 0 5px}
  .workbench-shell .r4-laboratory .agent-activity{padding:8px 10px;gap:5px}
- .workbench-shell .r4-laboratory .agent-activity.r4-worker-activity{row-gap:3px;padding-block:6px 2px}
+ .workbench-shell .r4-laboratory .agent-activity.r4-worker-activity{row-gap:2px;padding:4px 8px 0}
  .workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:13px}
  .r4-agent-identity .r4-avatar{width:25px;height:25px}
  .workbench-shell .r4-laboratory .r4-agent-identity small{font-size:11px}
- .r4-agent-goal{padding:0 10px 5px}
+ .r4-worker-activity .r4-agent-identity{gap:4px}
+ .r4-worker-activity .r4-agent-identity>span:last-child{column-gap:4px}
+ .r4-worker-activity .r4-avatar{width:19px;height:19px}
+ .r4-worker-activity .r4-avatar>svg{width:14px;height:14px}
+ .r4-agent-action{gap:1px 5px}
+ .workbench-shell .r4-laboratory .r4-agent-action strong{font-size:12px;line-height:1.25}
+ .r4-agent-action .r4-agent-outcome{padding-block:0;line-height:1.25}
+ .workbench-shell .r4-laboratory .agent-activity .r4-agent-target{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.25}
+ .workbench-shell .r4-laboratory .r4-agent-goal{padding:0 8px 3px}
+ .workbench-shell .r4-laboratory .r4-agent-goal>details>summary{min-height:18px;line-height:16px;padding-block:1px}
+ .r4-agent-goal-summary{display:none}
+ .r4-agent-goal-in-details{display:block}
  .workbench-shell .r4-laboratory .objective-details{padding:2px 8px;margin:4px 0 0}
 }
 @media(min-width:901px) and (max-width:1320px) and (min-height:801px){

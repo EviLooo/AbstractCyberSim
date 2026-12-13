@@ -17,7 +17,7 @@ function sampleFrame():Frame {
 test('worker cards present target, outcome and goal without obscuring their original recorded fields',()=>{
   const frame=sampleFrame(),select=vi.fn();
   frame.objective_workers={Red_0:{objective_id:'goal-01',steps:2,status:'in_progress',note:'Saved progress note',objective:{goal:'gain_access',target:'10.0.0.2',scope:[OBSERVED_HOST],instructions:'Use the permitted target.',max_steps:5}}};
-  render(<RunOverview frame={frame} rail view="truth" onSelect={select}/>);
+  render(<RunOverview frame={frame} rail supportsWorkerObjectives view="truth" onSelect={select}/>);
   const activity=screen.getByRole('button',{name:/^Agent 1 · Worker · Privilege Escalate/});
   expect(activity.textContent).toContain(`Target: ${OBSERVED_HOST}`);
   expect(activity.textContent).toContain('Executed · failed');
@@ -25,28 +25,48 @@ test('worker cards present target, outcome and goal without obscuring their orig
   fireEvent.click(activity);
   expect(select).toHaveBeenCalledExactlyOnceWith('Red_0');
   const card=within(activity.closest('article')!);
-  expect(card.getByText(`Gain access to ${OBSERVED_HOST}`,{exact:false})).toBeTruthy();
+  expect(activity.closest('article')?.querySelector('.r4-agent-goal-summary')?.textContent).toContain(`Gain access to ${OBSERVED_HOST}`);
   const details=card.getByText('Recorded details');
   expect(details.closest('details')?.open).toBe(false);
   fireEvent.click(details);
   expect(details.closest('details')?.open).toBe(true);
+  expect(details.closest('details')?.querySelector('.r4-agent-goal-in-details')?.textContent).toContain(`Gain access to ${OBSERVED_HOST}`);
   for(const value of ['Red_0','10.0.0.2','gain_access','goal-01','Use the permitted target.','Saved objective status: in_progress'])
     expect(card.getAllByText(value).length).toBeGreaterThan(0);
 });
 
-test('missing target, unknown outcome, and missing goal remain distinct before expanding a card',()=>{
+test('a missing expected target remains distinct from Sleep, no action yet, and an unknown outcome',()=>{
   const frame=sampleFrame();
   frame.actions[0]={...frame.actions[0],outcome:'UNKNOWN',proposal:{...frame.actions[0].proposal,action:'Probe',target:null}};
-  render(<RunOverview frame={frame} rail view="truth" onSelect={vi.fn()}/>);
+  const {rerender}=render(<RunOverview frame={frame} rail view="truth" onSelect={vi.fn()}/>);
   const activity=screen.getByRole('button',{name:'Agent 1 · Worker · Probe · Outcome unknown · Target: Not recorded'});
   expect(activity.textContent).toContain('Outcome unknown');
   expect(activity.textContent).toContain('Target: Not recorded');
   const card=within(activity.closest('article')!);
-  expect(card.getByText(/Objective not recorded/)).toBeTruthy();
+  expect(card.queryByText(/Objective not recorded/)).toBeNull();
+  expect(screen.queryByText('Agent goals · recorded objectives')).toBeNull();
   expect(card.getByText('Recorded details').closest('details')?.open).toBe(false);
 
   const noAction=screen.getByRole('button',{name:/^Agent 2 · Worker · Ready · No action yet/});
-  expect(noAction.textContent).toContain('Target: Not recorded');
+  expect(noAction.textContent).not.toContain('Target:');
+
+  const sleep={...frame.actions[0],proposal:{action:'Sleep',target:null}};
+  rerender(<RunOverview frame={{...frame,actions:[sleep]}} rail view="Red_0" onSelect={vi.fn()}/>);
+  const sleeping=screen.getByRole('button',{name:'Agent 1 · Worker · Sleep · Outcome unknown'});
+  expect(sleeping.textContent).not.toContain('Target:');
+  expect(screen.getByText('Saved action:').textContent).toContain('Sleep');
+});
+
+test('a supported method does not show a goal until this frame contains one; a missing recorded payload remains identifiable',()=>{
+  const frame=sampleFrame();
+  frame.objective_workers={Red_0:{objective_id:'missing-goal',steps:0,status:'active',note:''}};
+  render(<RunOverview frame={frame} rail supportsWorkerObjectives view="Red_0" onSelect={vi.fn()}/>);
+  const card=screen.getByRole('button',{name:/^Agent 1 · Worker/}).closest('article')!;
+  expect(card.querySelector('.r4-agent-goal-summary')).toBeNull();
+  expect(screen.queryByText('Agent goals · recorded objectives')).toBeNull();
+  fireEvent.click(within(card).getByText('Recorded details'));
+  expect(within(card).getByText('Objective not recorded')).toBeTruthy();
+  expect(within(card).getByText('missing-goal')).toBeTruthy();
 });
 
 test('the Coordinator is named once and retains its delivered report scope',()=>{
@@ -66,7 +86,7 @@ test('only a repeated zone for the same known host is omitted from the card goal
   const frame=sampleFrame(),select=vi.fn();
   const objective={goal:'gain_access',target:OBSERVED_HOST,scope:[OBSERVED_HOST],instructions:'',max_steps:4};
   frame.objective_workers={Red_0:{objective_id:'goal-01',steps:2,status:'active',note:'',objective}};
-  const rail=(view:string)=><RunOverview frame={frame} rail view={view} onSelect={select}/>;
+  const rail=(view:string)=><RunOverview frame={frame} rail supportsWorkerObjectives view={view} onSelect={select}/>;
   const {rerender}=render(rail('truth'));
   const card=()=>screen.getByRole('button',{name:/^Agent 1 · Worker/}).closest('article')!;
   const goal=()=>card().querySelector('.r4-agent-goal>p')!;
@@ -92,7 +112,7 @@ test('address-only knowledge and ambiguous addresses do not reveal native identi
   frame.private_views.Red_0.native.known.hostname=frame.private_views.Red_0.native.known.hostname.filter(h=>h!==OBSERVED_HOST);
   frame.objective_workers={Red_0:{objective_id:'own',steps:null,status:'active',note:'',objective:{goal:'gain_access',target:'10.0.0.2',scope:[],instructions:'',max_steps:4}},
     Red_1:{objective_id:'peer',steps:null,status:'active',note:'PRIVATE_OBJECTIVE',objective:{goal:'gain_access',target:PEER_HOST,scope:[],instructions:'',max_steps:2}}};
-  const {container,rerender}=render(<><RunOverview frame={frame} rail view="Red_0" onSelect={vi.fn()}/><InvestigationPanel frame={frame} view="Red_0" runId="local"/></>);
+  const {container,rerender}=render(<><RunOverview frame={frame} rail supportsWorkerObjectives view="Red_0" onSelect={vi.fn()}/><InvestigationPanel frame={frame} view="Red_0" runId="local"/></>);
   fireEvent.click(screen.getByText('Recorded details'));
   fireEvent.click(screen.getByText('Action details'));
   expect(screen.getByRole('button',{name:/^Agent 1/}).textContent).toContain('Target: 10.0.0.2');
@@ -100,7 +120,7 @@ test('address-only knowledge and ambiguous addresses do not reveal native identi
   // An exact IP with two owners in the current map is still ambiguous.
   const peer=frame.truth.hosts.find(h=>h.id===PEER_HOST)!;
   peer.interfaces.push({'IP Address':'10.0.0.2'});
-  rerender(<RunOverview frame={{...frame}} rail view="truth" onSelect={vi.fn()}/>);
+  rerender(<RunOverview frame={{...frame}} rail supportsWorkerObjectives view="truth" onSelect={vi.fn()}/>);
   expect(screen.getByRole('button',{name:/^Agent 1/}).textContent).toContain('Target: 10.0.0.2');
 });
 

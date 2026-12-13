@@ -261,16 +261,17 @@ test('four-worker rail retains canonical identities, only real coordinators and 
   const fixture=createWorkbenchFixture(),frame:Frame=structuredClone(fixture.frame);
   for(const actor of ['Red_2','Red_3'])frame.private_views[actor]={...structuredClone(frame.private_views.Red_0),actor};
   frame.objective_workers={Red_0:{objective_id:'SYNTHETIC-goal',status:'assigned',steps:0,note:'SYNTHETIC recorded assignment',objective:{goal:'SYNTHETIC PRIVATE RED0 OBJECTIVE',target:OBSERVED_HOST,scope:[],instructions:'SYNTHETIC instructions',max_steps:null}}};
-  const select=vi.fn(),app=render(<RunOverview frame={frame} view="truth" onSelect={select} rail coordinator/>);
+  const select=vi.fn(),app=render(<RunOverview frame={frame} view="truth" onSelect={select} rail coordinator supportsWorkerObjectives/>);
   expect(screen.getAllByRole('button',{name:/^Agent \d /})).toHaveLength(4);
   expect(screen.getByRole('button',{name:/^Coordinator/})).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:/^Agent 3 /}));expect(select).toHaveBeenCalledWith('Red_2');
   app.rerender(<RunOverview frame={frame} view="truth" onSelect={select} rail coordinator={false}/>);
   expect(screen.queryByRole('button',{name:/^Coordinator/})).toBeNull();
-  app.rerender(<RunOverview frame={frame} view="Red_2" onSelect={select} rail coordinator/>);
+  app.rerender(<RunOverview frame={frame} view="Red_2" onSelect={select} rail coordinator supportsWorkerObjectives/>);
   expect(screen.getAllByRole('button',{name:/^Agent \d /})).toHaveLength(1);
   expect(document.body.textContent).not.toContain('SYNTHETIC PRIVATE RED0 OBJECTIVE');
-  expect(document.body.textContent).toContain('Objective not recorded');
+  expect(screen.queryByText('Agent goals · recorded objectives')).toBeNull();
+  expect(document.body.textContent).not.toContain('Objective not recorded');
 });
 test('an intentionally opened empty Inspector exposes record shortcuts without removing the existing Inspector',()=>{
   const fixture=createWorkbenchFixture();

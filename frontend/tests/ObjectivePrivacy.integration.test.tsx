@@ -23,13 +23,14 @@ test.each(['Red_0','Red_1'])('mounted private %s excludes peer targets and inves
  window.history.replaceState(null,'',`/?run=${TEST_RUN_ID}&view=${actor}`);
  vi.stubGlobal('fetch',vi.fn<typeof fetch>(async(input,init)=>{
   const url=new URL(String(input),window.location.origin);
-  if(url.pathname==='/api/runs')return new Response(JSON.stringify([f.run]));
+  if(url.pathname==='/api/runs')return new Response(JSON.stringify([{...f.run,hierarchy_mode:'objectives_v2'}]));
   if(url.pathname==='/api/capabilities')return new Response(JSON.stringify(f.capabilities));
   if(url.pathname.endsWith('/frame'))return new Response(JSON.stringify(frame));
   if(url.pathname==='/api/configs/validate'&&init?.method==='POST')return new Response(String(init.body));
   throw new Error('No live requests permitted');
  }));
  await act(async()=>{render(<App/>);await vi.advanceTimersByTimeAsync(250);});
+ fireEvent.click(screen.getByText('Agent goals · recorded objectives'));
  expect(screen.getByRole('region',{name:'Worker objectives'}).textContent).toContain(actor+' SECRET TARGET');
  expect(document.body.textContent).not.toContain(peer+' SECRET');
  const story=screen.getByRole('region',{name:'Simulation overview'});expect(within(story).getAllByRole('button',{name:/^Agent [0-9]+ /})).toHaveLength(1);
