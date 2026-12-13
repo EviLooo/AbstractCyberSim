@@ -1,8 +1,8 @@
 import type {Frame} from './types';
 import {projectOverview} from './overviewProjection';
-import {actionName,actionOutcome,actionTargetLabel,visibleActionTarget} from './laboratory/presentation';
+import {actionName,actionOutcome,actionTargetLabel} from './laboratory/presentation';
 import {projectNetwork} from './projection';
-import {hostSummary,nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
+import {compactAgentTarget,hostSummary,nodeLabel,resolveHostReference,shortZoneLabel} from './laboratory/nodeLabels';
 import RecordedHostFields from './laboratory/RecordedHostFields';
 import {ObjectiveRecordFields,ObjectiveSummary} from './laboratory/ObjectiveSummary';
 import ObjectiveProgress from './ObjectiveProgress';
@@ -33,19 +33,26 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
       const objective=frame.objective_workers?.[agent.id];
       const action=frame.actions?.find(action=>action.actor===agent.id);
       // The action contract requires a target for every proposal except Sleep.
-      const target=action&&action.proposal.action!=='Sleep'
-        ?action.proposal.target?actionTargetLabel(frame,view,action,projected):'Not recorded'
+      const targetAction=action&&action.proposal.action!=='Sleep'?action:null;
+      const identity=rail&&targetAction&&(view==='truth'||targetAction.actor===view)
+        ?resolveHostReference(frame,view,targetAction.proposal.target,projected):null;
+      const target=targetAction
+        ?targetAction.proposal.target?(identity?hostSummary(identity):actionTargetLabel(frame,view,targetAction,projected)):'Not recorded'
         :null;
+      const compactTarget=identity&&compactAgentTarget(identity,view,projected.zones);
       const activity=action?actionName(action.proposal.action):agent.activity;
       const outcome=action?actionOutcome(action):agent.result;
-      const goalSummary=supportsWorkerObjectives&&objective?.objective?<><span className="r4-agent-field-label">Goal:</span>{' '}<ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={target?visibleActionTarget(frame,view,action??null,projected):null}/></>:null;
+      const goalSummary=supportsWorkerObjectives&&objective?.objective?<><span className="r4-agent-field-label">Goal:</span>{' '}<ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={identity?.key}/></>:null;
       return <article key={agent.id} className={'r4-agent-card'+(selected===agent.id?' selected':'')}>
         <button className={rail?'agent-activity r4-worker-activity':'agent-activity'} aria-pressed={selected===agent.id}
           aria-label={rail?`${agent.name} · Worker · ${activity} · ${outcome}${target?` · Target: ${target}`:''}`:`${agent.name} · ${agent.activity} · ${agent.result}`} onClick={()=>onSelect(agent.id)}>
           {rail?<>
             <span className="r4-agent-identity"><span className="r4-avatar" aria-hidden="true"><Bot size={18}/></span><span><strong>{agent.name}</strong><small>Worker</small></span></span>
             <span className="r4-agent-action"><strong>{activity}</strong><small className={'r4-agent-outcome '+(action?.valid===false?'rejected':action?.outcome??'')}>{outcome}</small></span>
-            {target&&<span className="r4-agent-target" title={target}><span className="r4-agent-field-label">Target:</span> {target}</span>}
+            {target&&<span className="r4-agent-target">
+              <span className={compactTarget?'r4-agent-target-full':undefined}><span className="r4-agent-field-label">Target:</span> {target}</span>
+              {compactTarget&&<span className="r4-agent-target-compact">{compactTarget.name}{' '}<span className="r4-agent-target-location">· {compactTarget.zone}</span></span>}
+            </span>}
           </>:<><strong>{agent.name}</strong><span>{agent.activity}</span><small>{agent.result}</small></>}
         </button>
         {rail&&<div className="r4-agent-goal">
@@ -54,6 +61,7 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
             {goalSummary&&<p className="r4-agent-goal-in-details">{goalSummary}</p>}
             <div className="r4-saved-fields"><small>Agent ID: <code>{agent.id}</code></small>
             {action&&<><small>Saved action: <code>{action.proposal.action}</code></small><RecordedHostFields frame={frame} view={view} reference={action.proposal.target} label="Action target" map={projected}/></>}
+            {compactTarget?.shortenedZone&&<small>Target zone: {identity?.zone}</small>}
             <ObjectiveRecordFields frame={frame} view={view} state={objective} map={projected}/></div>
             {objective&&<>{objective.objective?<p>{objective.objective.instructions||'Instructions not recorded'}</p>:supportsWorkerObjectives&&objective.objective_id&&<p>Objective not recorded</p>}{objective.objective?.completion_criteria&&<p>Completion claim criteria: {objective.objective.completion_criteria}</p>}{objective.note&&<p>{objective.note}</p>}<small>Saved objective status: {objective.status||'Not recorded'}</small></>}
           </details>

@@ -57,6 +57,45 @@ test('a missing expected target remains distinct from Sleep, no action yet, and 
   expect(screen.getByText('Saved action:').textContent).toContain('Sleep');
 });
 
+test('compact researcher targets distinguish matching host names and preserve exact recorded references',()=>{
+  const frame=sampleFrame();
+  const zones=['public_access_zone','restricted_zone_a','restricted_zone_b'];
+  frame.truth.subnets=zones.map((id,i)=>({id:id+'_subnet',cidr:`10.${i+1}.0.0/24`}));
+  frame.truth.hosts=frame.truth.subnets.map((zone,i)=>({
+    ...frame.truth.hosts[0],id:zone.id+'_server_host_0',subnet:zone.id,interfaces:[{'IP Address':`10.${i+1}.0.2`}],
+  }));
+  frame.private_views.Red_2=structuredClone(frame.private_views.Red_1);
+  frame.actions=frame.truth.hosts.map((host,i)=>({
+    ...frame.actions[0],actor:`Red_${i}`,proposal:{...frame.actions[0].proposal,target:String(host.interfaces[0]['IP Address'])},
+  }));
+  const {container,rerender}=render(<RunOverview frame={frame} rail view="truth" onSelect={vi.fn()}/>);
+  const compactTargets=()=>[...container.querySelectorAll('.r4-agent-target-compact')].map(el=>el.textContent);
+  expect(compactTargets()).toEqual(['Server 0 · Public Access','Server 0 · Restricted A','Server 0 · Restricted B']);
+  const publicCard=screen.getByRole('button',{name:/Target: SERVER 0 · Public Access Zone/}).closest('article')!;
+  fireEvent.click(within(publicCard).getByText('Recorded details'));
+  expect(within(publicCard).getByText('public_access_zone_subnet_server_host_0')).toBeTruthy();
+  expect(within(publicCard).getByText('Target zone: Public Access Zone')).toBeTruthy();
+  expect(within(publicCard).getByText('Action target reference:').textContent).toContain('10.1.0.2');
+
+  // A custom zone with the compact name keeps the original zone label distinct.
+  frame.truth.subnets.push({id:'public_access_subnet',cidr:'10.4.0.0/24'});
+  frame.truth.hosts.push({...frame.truth.hosts[0],id:'public_access_subnet_server_host_0',subnet:'public_access_subnet',interfaces:[{'IP Address':'10.4.0.2'}]});
+  rerender(<RunOverview frame={frame} rail view="truth" onSelect={vi.fn()}/>);
+  expect(compactTargets()[0]).toBe('Server 0 · Public Access Zone');
+});
+
+test('a private compact target shows the complete known CIDR without borrowing the truth zone name',()=>{
+  const frame=sampleFrame(),zone={id:'restricted_zone_a_subnet',cidr:'10.0.0.0/24'};
+  frame.truth.subnets[0]=zone;
+  frame.truth.hosts[1].subnet=zone.id;
+  frame.private_views.Red_0.native.known.hostname=frame.private_views.Red_0.native.known.hostname.filter(host=>host!==OBSERVED_HOST);
+  const {container}=render(<RunOverview frame={frame} rail view="Red_0" onSelect={vi.fn()}/>);
+  expect(container.querySelector('.r4-agent-target-compact')?.textContent).toBe('10.0.0.2 · 10.0.0.0/24');
+  fireEvent.click(screen.getByText('Recorded details'));
+  expect(container.textContent).not.toMatch(/Restricted A|Restricted Zone A|TEST_OBSERVED_HOST|TEST_PEER_ONLY_HOST/);
+  expect(screen.getByText('Action target reference:').textContent).toContain('10.0.0.2');
+});
+
 test('a supported method does not show a goal until this frame contains one; a missing recorded payload remains identifiable',()=>{
   const frame=sampleFrame();
   frame.objective_workers={Red_0:{objective_id:'missing-goal',steps:0,status:'active',note:''}};

@@ -38,6 +38,25 @@ export function hostSummary(identity:Pick<ReturnType<typeof nodeLabel>,'name'|'z
   return [identity.name,identity.zone].filter(Boolean).join(' · ');
 }
 
+const compactAgentZones=new Map([
+  ['Public Access Zone','Public Access'],
+  ['Restricted Zone A','Restricted A'],
+  ['Restricted Zone B','Restricted B'],
+  ['Operational Zone A','Operational A'],
+  ['Operational Zone B','Operational B'],
+  ['Contractor Network','Contractor'],
+]);
+
+// Only shorten names already resolved in the current lens. Private CIDRs
+// stay verbatim, and a colliding alias must not identify two different zones.
+export function compactAgentTarget(identity:Pick<ReturnType<typeof nodeLabel>,'name'|'zone'>,view:string,zones:Projection['zones']) {
+  if(!identity.zone)return null;
+  const alias=view==='truth'?compactAgentZones.get(identity.zone):undefined;
+  const zone=alias&&!zones.some(entry=>shortZoneLabel(entry.label)===alias)?alias:identity.zone;
+  const name=identity.name.replace(/^(SERVER|USER) (\d+)$/,(_,kind:string,index:string)=>`${kind[0]}${kind.slice(1).toLowerCase()} ${index}`);
+  return {name,zone,shortenedZone:zone!==identity.zone};
+}
+
 export function recordedHostSummary(frame:Frame,view:string,reference:string|null|undefined,map?:Projection) {
   const identity=resolveHostReference(frame,view,reference,map);
   return identity?hostSummary(identity):reference||'Not recorded';
