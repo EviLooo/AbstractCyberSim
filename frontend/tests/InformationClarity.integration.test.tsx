@@ -34,6 +34,34 @@ test('worker cards present target, outcome and goal without obscuring their orig
     expect(card.getAllByText(value).length).toBeGreaterThan(0);
 });
 
+test('missing target, unknown outcome, and missing goal remain distinct before expanding a card',()=>{
+  const frame=sampleFrame();
+  frame.actions[0]={...frame.actions[0],outcome:'UNKNOWN',proposal:{...frame.actions[0].proposal,action:'Probe',target:null}};
+  render(<RunOverview frame={frame} rail view="truth" onSelect={vi.fn()}/>);
+  const activity=screen.getByRole('button',{name:'Agent 1 · Worker · Probe · Outcome unknown · Target: Not recorded'});
+  expect(activity.textContent).toContain('Outcome unknown');
+  expect(activity.textContent).toContain('Target: Not recorded');
+  const card=within(activity.closest('article')!);
+  expect(card.getByText(/Objective not recorded/)).toBeTruthy();
+  expect(card.getByText('Recorded details').closest('details')?.open).toBe(false);
+
+  const noAction=screen.getByRole('button',{name:/^Agent 2 · Worker · Ready · No action yet/});
+  expect(noAction.textContent).toContain('Target: Not recorded');
+});
+
+test('the Coordinator is named once and retains its delivered report scope',()=>{
+  const frame=sampleFrame(),select=vi.fn();
+  const {rerender}=render(<RunOverview frame={frame} rail coordinator view="truth" onSelect={select}/>);
+  const button=screen.getByRole('button',{name:/^Coordinator Delivered reports only/});
+  expect(within(button).getAllByText('Coordinator')).toHaveLength(1);
+  expect(within(button).getByText('Delivered reports only')).toBeTruthy();
+  expect(within(button).getByText(/retained reports/)).toBeTruthy();
+  fireEvent.click(button);
+  expect(select).toHaveBeenCalledExactlyOnceWith('Coordinator');
+  rerender(<RunOverview frame={frame} rail coordinator view="Red_0" onSelect={select}/>);
+  expect(screen.queryByRole('button',{name:/^Coordinator/})).toBeNull();
+});
+
 test('only a repeated zone for the same known host is omitted from the card goal',()=>{
   const frame=sampleFrame(),select=vi.fn();
   const objective={goal:'gain_access',target:OBSERVED_HOST,scope:[OBSERVED_HOST],instructions:'',max_steps:4};

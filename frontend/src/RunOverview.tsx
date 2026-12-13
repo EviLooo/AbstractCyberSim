@@ -29,13 +29,20 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
     <div className="agent-activities" aria-label="Agent activity">{data.agents.map(agent=>{
       const objective=frame.objective_workers?.[agent.id];
       const action=frame.actions?.find(action=>action.actor===agent.id);
-      const target=action?actionTargetLabel(frame,view,action,projected):null;
+      const target=action?.proposal.target?actionTargetLabel(frame,view,action,projected):'Not recorded';
+      const activity=action?actionName(action.proposal.action):agent.activity;
+      const outcome=action?actionOutcome(action):agent.result;
       const shownHost=rail&&objective?.objective&&action?visibleActionTarget(frame,view,action,projected):null;
       return <article key={agent.id} className={'r4-agent-card'+(selected===agent.id?' selected':'')}>
-        <button className="agent-activity" aria-pressed={selected===agent.id} aria-label={`${agent.name}${rail?' · Worker':''} · ${rail&&action?`${actionName(action.proposal.action)} · Target: ${target}`:agent.activity} · ${rail&&action?actionOutcome(action):agent.result}`} onClick={()=>onSelect(agent.id)}>
-          {rail?<><span className="r4-agent-identity"><span className="r4-avatar" aria-hidden="true"><Bot size={18}/></span><span><strong>{agent.name}</strong><small>Worker</small></span></span><span className="r4-agent-latest">{action?<><strong>{actionName(action.proposal.action)}</strong><span className="r4-agent-target">Target: {action.proposal.target?target:'Not recorded'}</span></>:agent.activity}</span><small className={'r4-agent-outcome '+(action?.valid===false?'rejected':action?.outcome??'')}>{action?actionOutcome(action):agent.result}</small></>:<><strong>{agent.name}</strong><span>{agent.activity}</span><small>{agent.result}</small></>}
+        <button className={rail?'agent-activity r4-worker-activity':'agent-activity'} aria-pressed={selected===agent.id}
+          aria-label={rail?`${agent.name} · Worker · ${activity} · ${outcome} · Target: ${target}`:`${agent.name} · ${agent.activity} · ${agent.result}`} onClick={()=>onSelect(agent.id)}>
+          {rail?<>
+            <span className="r4-agent-identity"><span className="r4-avatar" aria-hidden="true"><Bot size={18}/></span><span><strong>{agent.name}</strong><small>Worker</small></span></span>
+            <span className="r4-agent-action"><strong>{activity}</strong><small className={'r4-agent-outcome '+(action?.valid===false?'rejected':action?.outcome??'')}>{outcome}</small></span>
+            <span className="r4-agent-target"><span className="r4-agent-field-label">Target:</span> {target}</span>
+          </>:<><strong>{agent.name}</strong><span>{agent.activity}</span><small>{agent.result}</small></>}
         </button>
-        {rail&&<div className="r4-agent-goal"><p><span className="r4-goal-caption">Goal: </span><ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={shownHost}/></p>
+        {rail&&<div className="r4-agent-goal"><p><span className="r4-agent-field-label">Goal:</span>{' '}<ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={shownHost}/></p>
           <details><summary>Recorded details</summary><div className="r4-saved-fields"><small>Agent ID: <code>{agent.id}</code></small>
             {action&&<><small>Saved action: <code>{action.proposal.action}</code></small><RecordedHostFields frame={frame} view={view} reference={action.proposal.target} label="Action target" map={projected}/></>}
             <ObjectiveRecordFields frame={frame} view={view} state={objective} map={projected}/></div>
@@ -43,6 +50,6 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
           </details>
         </div>}
       </article>;
-    })}{rail&&coordinator&&view==='truth'&&<article className={'r4-agent-card'+(selected==='Coordinator'?' selected':'')}><button className="agent-activity" aria-pressed={selected==='Coordinator'} onClick={()=>onSelect('Coordinator')}><span className="r4-agent-identity"><span className="r4-avatar coordinator" aria-hidden="true"><OrganizationIcon size={18}/></span><span><strong>Coordinator</strong><small>Coordinator</small></span></span><span className="r4-agent-latest">Delivered reports only</span><small className="r4-agent-outcome">{frame.coordinator?`${Object.keys(frame.coordinator.delivered_reports).length} retained reports`:'Coordinator state not recorded'}</small></button></article>}</div>
+    })}{rail&&coordinator&&view==='truth'&&<article className={'r4-agent-card'+(selected==='Coordinator'?' selected':'')}><button className="agent-activity" aria-pressed={selected==='Coordinator'} onClick={()=>onSelect('Coordinator')}><span className="r4-agent-identity"><span className="r4-avatar coordinator" aria-hidden="true"><OrganizationIcon size={18}/></span><span><strong>Coordinator</strong></span></span><span className="r4-agent-latest">Delivered reports only</span><small className="r4-agent-outcome">{frame.coordinator?`${Object.keys(frame.coordinator.delivered_reports).length} retained reports`:'Coordinator state not recorded'}</small></button></article>}</div>
   </section>;
 }

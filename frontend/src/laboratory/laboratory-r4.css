@@ -45,6 +45,7 @@
 .r4-agent-card{min-width:0;border:1px solid var(--ui-border);border-radius:9px;background:white;overflow:hidden}
 .r4-agent-card.selected{border-color:#779ce7;box-shadow:inset 3px 0 #245bd7;background:#f8faff}
 .workbench-shell .r4-laboratory .agent-activity{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:6px;width:100%;border:0;box-shadow:none;border-radius:0;background:transparent;padding:10px 13px 6px;min-height:0;text-align:left}
+.workbench-shell .r4-laboratory .agent-activity.r4-worker-activity{row-gap:4px;padding-bottom:2px}
 .r4-agent-identity{display:flex;align-items:center;gap:9px;min-width:0}
 .r4-agent-identity>span:last-child{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:5px;min-width:0}
 .workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:14px;font-weight:650}
@@ -52,16 +53,17 @@
 .r4-avatar{display:grid;place-items:center;width:29px;height:29px;border-radius:8px;background:#e7f1ee;color:#366661;flex:none}
 .r4-avatar.coordinator{background:#f8eee9;color:#a74327}
 .r4-agent-latest{display:grid;gap:2px;min-width:0;font-size:12px}
-.workbench-shell .r4-laboratory .r4-agent-latest strong{font-size:13px;font-weight:600;line-height:1.4}
-.r4-agent-target{overflow-wrap:anywhere;text-wrap:pretty;line-height:1.4}
+.r4-agent-action{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.workbench-shell .r4-laboratory .r4-agent-action strong{min-width:0;font-size:13px;font-weight:600;line-height:1.4}
+.r4-agent-target{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.4}
 .r4-agent-outcome{justify-self:start;font-size:11px;line-height:1.4;padding:3px 6px;border-radius:4px;color:#43526b;background:#eef2f8}
 .r4-agent-outcome.TRUE{background:#e8f3ec;color:#256044}
 .r4-agent-outcome.IN_PROGRESS{background:#edf3ff;color:#245bd7}
 .r4-agent-outcome.FALSE,.r4-agent-outcome.rejected{background:#fff2da;color:#805019}
 .r4-agent-goal{padding:0 13px 10px;font-size:12px;min-width:0}
-.r4-goal-caption{font-size:11px;font-weight:600;color:var(--ui-muted)}
+.workbench-shell .r4-laboratory :is(.r4-agent-target,.r4-agent-goal) .r4-agent-field-label{font-size:11px;font-weight:600;color:var(--ui-muted)}
 .r4-goal-zone{display:block;font-size:11px;color:var(--ui-muted)}
-.workbench-shell .r4-agent-goal>p{font-size:12px;line-height:1.35;margin:0 0 2px;overflow-wrap:anywhere}
+.workbench-shell .r4-agent-goal>p{font-size:12px;line-height:1.35;margin:0;overflow-wrap:anywhere}
 .workbench-shell .r4-agent-goal summary{font-size:11px;min-height:24px;padding:2px 0}
 .workbench-shell .r4-agent-goal details p{font-size:12px;overflow-wrap:anywhere}
 .workbench-shell .r4-laboratory .objective-details{margin-top:8px;padding:6px 8px}
@@ -265,6 +267,7 @@
  .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:minmax(0,1fr);gap:6px}
  .workbench-shell .r4-laboratory .r4-mission-summary{padding:2px 8px;margin:0 0 5px}
  .workbench-shell .r4-laboratory .agent-activity{padding:8px 10px;gap:5px}
+ .workbench-shell .r4-laboratory .agent-activity.r4-worker-activity{row-gap:3px;padding-block:6px 2px}
  .workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:13px}
  .r4-agent-identity .r4-avatar{width:25px;height:25px}
  .workbench-shell .r4-laboratory .r4-agent-identity small{font-size:11px}
