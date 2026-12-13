@@ -1,6 +1,6 @@
 import type {Frame} from './types';
 import {projectOverview} from './overviewProjection';
-import {actionName,actionOutcome,actionTargetLabel} from './laboratory/presentation';
+import {actionName,actionOutcome,actionTargetLabel,visibleActionTarget} from './laboratory/presentation';
 import {projectNetwork} from './projection';
 import {hostSummary,nodeLabel,shortZoneLabel} from './laboratory/nodeLabels';
 import RecordedHostFields from './laboratory/RecordedHostFields';
@@ -30,11 +30,12 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
       const objective=frame.objective_workers?.[agent.id];
       const action=frame.actions?.find(action=>action.actor===agent.id);
       const target=action?actionTargetLabel(frame,view,action,projected):null;
+      const shownHost=rail&&objective?.objective&&action?visibleActionTarget(frame,view,action,projected):null;
       return <article key={agent.id} className={'r4-agent-card'+(selected===agent.id?' selected':'')}>
         <button className="agent-activity" aria-pressed={selected===agent.id} aria-label={`${agent.name}${rail?' · Worker':''} · ${rail&&action?`${actionName(action.proposal.action)} · Target: ${target}`:agent.activity} · ${rail&&action?actionOutcome(action):agent.result}`} onClick={()=>onSelect(agent.id)}>
           {rail?<><span className="r4-agent-identity"><span className="r4-avatar" aria-hidden="true"><Bot size={18}/></span><span><strong>{agent.name}</strong><small>Worker</small></span></span><span className="r4-agent-latest">{action?<><strong>{actionName(action.proposal.action)}</strong><span className="r4-agent-target">Target: {action.proposal.target?target:'Not recorded'}</span></>:agent.activity}</span><small className={'r4-agent-outcome '+(action?.valid===false?'rejected':action?.outcome??'')}>{action?actionOutcome(action):agent.result}</small></>:<><strong>{agent.name}</strong><span>{agent.activity}</span><small>{agent.result}</small></>}
         </button>
-        {rail&&<div className="r4-agent-goal"><p><span className="r4-goal-caption">Goal: </span><ObjectiveSummary frame={frame} view={view} state={objective} map={projected}/></p>
+        {rail&&<div className="r4-agent-goal"><p><span className="r4-goal-caption">Goal: </span><ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={shownHost}/></p>
           <details><summary>Recorded details</summary><div className="r4-saved-fields"><small>Agent ID: <code>{agent.id}</code></small>
             {action&&<><small>Saved action: <code>{action.proposal.action}</code></small><RecordedHostFields frame={frame} view={view} reference={action.proposal.target} label="Action target" map={projected}/></>}
             <ObjectiveRecordFields frame={frame} view={view} state={objective} map={projected}/></div>

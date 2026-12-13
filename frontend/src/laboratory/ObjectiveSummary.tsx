@@ -13,13 +13,15 @@ const goalLabels=new Map<string,string>([
   ['assess_services','Assess services on'],['establish_pivot','Establish a pivot through'],['discover_subnet','Discover hosts in'],
 ]);
 
-export function ObjectiveSummary({frame,view,state,map}:Props) {
+export function ObjectiveSummary({frame,view,state,map,shownHost}:Props&{shownHost?:string|null}) {
   const goal=state?.objective;
   if(!goal)return <>{state?'Waiting for a delivered objective':'Objective not recorded'}</>;
   const identity=resolveHostReference(frame,view,goal.target,map);
   const target=identity?.name??(goal.target||'Target not recorded');
   const label=goalLabels.get(goal.goal);
-  return <>{label?`${label} ${target}`:`${goal.goal||'Goal not recorded'} · ${target}`}{identity?.zone&&<small className="r4-goal-zone">{identity.zone}</small>}</>;
+  // Only omit a repeated zone when this lens already displays the same named host above.
+  const zone=identity?.id&&identity.id===shownHost?null:identity?.zone;
+  return <>{label?`${label} ${target}`:`${goal.goal||'Goal not recorded'} · ${target}`}{zone&&<small className="r4-goal-zone">{zone}</small>}</>;
 }
 
 export function ObjectiveRecordFields({frame,view,state,map}:Props) {

@@ -1,17 +1,43 @@
-import {cleanup, fireEvent, render, screen} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, expect, test, vi} from 'vitest';
 import RunControls from '../src/laboratory/RunControls';
+import ReplayStrip from '../src/laboratory/ReplayStrip';
+import {createWorkbenchFixture} from './fixtures/workbench.mock';
 vi.mock('../src/Network',()=>({default:()=> <div aria-label="Network canvas boundary"/>}));
 afterEach(cleanup);
 
 test('live paused commands remain separate and invoke only the supplied active-run callback', () => {
   const onStep=vi.fn(), onToggle=vi.fn(), onStop=vi.fn();
   render(<RunControls busy={false} live status="paused" {...{onStep,onToggle,onStop}}/>);
-  expect(screen.getByRole('group',{name:'Live run controls'})).toBeTruthy();
+  expect(within(screen.getByRole('group',{name:'Live simulation'})).getByText('Live simulation')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Step'}));
   expect(onStep).toHaveBeenCalledTimes(1);expect(onToggle).not.toHaveBeenCalled();expect(onStop).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Run'}));fireEvent.click(screen.getByRole('button',{name:'Stop run'}));
   expect(onToggle).toHaveBeenCalledTimes(1);expect(onStop).toHaveBeenCalledTimes(1);
+});
+
+test('saved Replay exposes visible playback labels even with a dense scale or no playable steps',()=>{
+  const {frame}=createWorkbenchFixture();
+  const historical={...frame,tick:3};
+  const actions={onSeek:vi.fn(),onToggle:vi.fn(),onPause:vi.fn(),onRecords:vi.fn()};
+  const {rerender}=render(<ReplayStrip {...actions} frame={historical} view="truth" latest={4} requested={3} pending={false} playing={false}/>);
+  const replay=screen.getByRole('region',{name:'Saved replay'});
+  const controls=within(replay).getByRole('group',{name:'Saved replay controls'});
+  const playback=(name:string,label=name)=>{
+    const button=within(controls).getByRole('button',{name});
+    expect(button.textContent?.trim()).toBe(label);
+    return button as HTMLButtonElement;
+  };
+  expect(document.getElementById(replay.getAttribute('aria-describedby')!)?.textContent).toBe('Updates the workspace. No simulation or model calls.');
+  fireEvent.click(playback('Play replay'));
+  expect(actions.onToggle).toHaveBeenCalledOnce();
+  expect(actions.onSeek).not.toHaveBeenCalled();
+  rerender(<ReplayStrip {...actions} frame={historical} view="truth" latest={4} requested={3} pending={false} playing/>);
+  expect(playback('Pause replay').disabled).toBe(false);
+  rerender(<ReplayStrip {...actions} frame={frame} view="truth" latest={4} requested={null} pending={false} playing={false}/>);
+  expect(playback('Restart replay from step 0','Restart replay').disabled).toBe(false);
+  rerender(<ReplayStrip {...actions} frame={{...frame,tick:0}} view="truth" latest={0} requested={null} pending={false} playing={false}/>);
+  expect(playback('Play replay').disabled).toBe(true);
 });
 test('running disables Step while Pause and Stop remain available; busy/non-live gates suppress every command', () => {
   const handlers={onStep:vi.fn(),onToggle:vi.fn(),onStop:vi.fn()};
@@ -48,10 +74,14 @@ test('App binds live commands to existing endpoints; saved Replay makes no execu
   try {
     await act(async()=>{render(<App/>);await vi.advanceTimersByTimeAsync(250);});
     expect(screen.getAllByRole('combobox',{name:'Knowledge view'})).toHaveLength(1);
-    await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
-    expect(posts).toHaveLength(0);fireEvent.click(screen.getByRole('button',{name:'Pause saved replay'}));
+    const live=within(screen.getByRole('group',{name:'Live simulation'}));
+    const replay=within(screen.getByRole('group',{name:'Saved replay controls'}));
+    expect(replay.queryByRole('button',{name:'Step'})).toBeNull();
+    expect(live.queryByRole('button',{name:/restart replay/i})).toBeNull();
+    await act(async()=>{fireEvent.click(replay.getByRole('button',{name:'Restart replay from step 0'}));});
+    expect(posts).toHaveLength(0);fireEvent.click(replay.getByRole('button',{name:'Pause replay'}));
     await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Latest'}));});expect(posts).toHaveLength(0);
-    await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Step'}));});
+    await act(async()=>{fireEvent.click(live.getByRole('button',{name:'Step'}));});
     expect(posts.at(-1)).toEqual({path:`/api/runs/${TEST_RUN_ID}/step`,body:{overrides:{}}});
     await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Run'}));});expect(posts.at(-1)?.path).toBe(`/api/runs/${TEST_RUN_ID}/control/start`);
     expect((screen.getByRole('button',{name:'Step'}) as HTMLButtonElement).disabled).toBe(true);

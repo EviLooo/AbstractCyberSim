@@ -6,7 +6,7 @@ import RunOverview from '../src/RunOverview';
 import TimelineEvidence from '../src/TimelineEvidence';
 import ReplayStrip from '../src/laboratory/ReplayStrip';
 import type {Frame} from '../src/types';
-import {createWorkbenchFixture,OBSERVED_HOST,PEER_HOST} from './fixtures/workbench.mock';
+import {createWorkbenchFixture,OBSERVED_HOST,OWN_HOST,PEER_HOST} from './fixtures/workbench.mock';
 
 afterEach(cleanup);
 function sampleFrame():Frame {
@@ -32,6 +32,31 @@ test('worker cards present target, outcome and goal without obscuring their orig
   expect(details.closest('details')?.open).toBe(true);
   for(const value of ['Red_0','10.0.0.2','gain_access','goal-01','Use the permitted target.','Saved objective status: in_progress'])
     expect(card.getAllByText(value).length).toBeGreaterThan(0);
+});
+
+test('only a repeated zone for the same known host is omitted from the card goal',()=>{
+  const frame=sampleFrame(),select=vi.fn();
+  const objective={goal:'gain_access',target:OBSERVED_HOST,scope:[OBSERVED_HOST],instructions:'',max_steps:4};
+  frame.objective_workers={Red_0:{objective_id:'goal-01',steps:2,status:'active',note:'',objective}};
+  const rail=(view:string)=><RunOverview frame={frame} rail view={view} onSelect={select}/>;
+  const {rerender}=render(rail('truth'));
+  const card=()=>screen.getByRole('button',{name:/^Agent 1 · Worker/}).closest('article')!;
+  const goal=()=>card().querySelector('.r4-agent-goal>p')!;
+  expect(card().querySelector('.r4-agent-target')?.textContent).toContain('Test Shared Zone');
+  expect(goal().textContent).toContain(OBSERVED_HOST);
+  expect(goal().querySelector('.r4-goal-zone')).toBeNull();
+  fireEvent.click(within(card()).getByText('Recorded details'));
+  expect(within(card()).getByText(/Goal target reference/).textContent).toContain(OBSERVED_HOST);
+  // The same zone alone is not grounds to omit it for a different device.
+  objective.target=OWN_HOST;
+  rerender(rail('truth'));
+  expect(goal().querySelector('.r4-goal-zone')?.textContent).toBe('Test Shared Zone');
+  // An address without a visible native name cannot drive the presentation shortcut.
+  objective.target='10.0.0.2';
+  frame.private_views.Red_0.native.known.hostname=[OWN_HOST];
+  rerender(rail('Red_0'));
+  expect(goal().querySelector('.r4-goal-zone')?.textContent).toBe('10.0.0.0/24');
+  expect(card().textContent).not.toContain(OBSERVED_HOST);
 });
 
 test('address-only knowledge and ambiguous addresses do not reveal native identities in card or action details',()=>{
@@ -87,7 +112,7 @@ test('an unlabelled Replay step can be requested while the last displayed state 
   const props={frame,view:'truth',latest:10,playing:false,onSeek:seek,onPause:pause,onToggle:vi.fn(),onRecords:vi.fn()};
   const {rerender}=render(<ReplayStrip {...props} requested={null} pending={false}/>);
   const slider=screen.getByRole('slider',{name:'Replay step'});
-  expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent).toContain('some saved steps may be missing');
+  expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent).toContain('Use the slider for any step; some may be missing.');
   expect(screen.queryByRole('button',{name:'View saved step 6'})).toBeNull();
   fireEvent.change(slider,{target:{value:'6'}});
   expect(pause).toHaveBeenCalledOnce();

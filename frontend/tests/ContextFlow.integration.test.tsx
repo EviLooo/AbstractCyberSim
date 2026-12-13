@@ -142,11 +142,11 @@ test('Latest invalidates pending replay and displays actual loaded tick, not a f
 
 test('saved Replay advances and stops at its limit without reviving stale context or adding an end request',async()=>{
   runs=runs.map(r=>({...r,tick:1}));await mount();
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
-  expect(context().textContent).toContain('Viewing step 0');expect(screen.getByRole('button',{name:'Pause saved replay'})).toBeTruthy();
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart replay from step 0'}));});
+  expect(context().textContent).toContain('Viewing step 0');expect(screen.getByRole('button',{name:'Pause replay'})).toBeTruthy();
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});expect(context().textContent).toContain('Viewing step 1');
   const requests=frameRequests;await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
-  expect(screen.getByRole('button',{name:'Restart saved replay from step 0'})).toBeTruthy();expect(frameRequests).toBe(requests);
+  expect(screen.getByRole('button',{name:'Restart replay from step 0'})).toBeTruthy();expect(frameRequests).toBe(requests);
   expect(context().textContent).toContain('Viewing step 1');expect(window.location.search).toContain('tick=1');
 });
 
@@ -260,7 +260,7 @@ test('F-SA-02 restored coordinator selection waits for run metadata before valid
 test('slow playback waits for each committed frame; failed steps keep the accepted view and can be retried',async()=>{
   await mount();
   defer=true;
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart replay from step 0'}));});
   const zero=pending.at(-1)!;
   expect(zero.tick).toBe(0);
   const count=frameRequests;
@@ -271,7 +271,7 @@ test('slow playback waits for each committed frame; failed steps keep the accept
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   const one=pending.at(-1)!;expect(one.tick).toBe(1);
   await finish(one,1,'Saved replay frame unavailable',404);
-  expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Play replay'})).toBeTruthy();
   expect(context().textContent).toContain('Showing saved step 0');
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Retry saved step 1'}));});
   expect(pending.at(-1)).not.toBe(one);await finish(pending.at(-1)!);
@@ -285,16 +285,16 @@ test('pause and resume keep the committed step and cancel the pending timer',asy
   await tick(1);
   const replay=screen.getByRole('region',{name:'Saved replay'});
   const press=async(name:string)=>await act(async()=>{fireEvent.click(within(replay).getByRole('button',{name}));});
-  await press('Play saved replay');
+  await press('Play replay');
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   expect(context().textContent).toContain('Viewing step 2 of 4');
-  await press('Pause saved replay');
+  await press('Pause replay');
   const count=frameRequests;
   await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
   expect(frameRequests).toBe(count);
-  await press('Play saved replay');
-  await press('Pause saved replay');
-  await press('Play saved replay');
+  await press('Play replay');
+  await press('Pause replay');
+  await press('Play replay');
   expect(context().textContent).toContain('Viewing step 2 of 4');
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   expect(context().textContent).toContain('Viewing step 3 of 4');
@@ -304,13 +304,13 @@ test('pause and resume keep the committed step and cancel the pending timer',asy
 test('seeking backward during playback pauses, then Play continues from the chosen frame',async()=>{
   await mount();
   await tick(3);
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play replay'}));});
   await tick(1);
-  expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Play replay'})).toBeTruthy();
   const requests=frameRequests;
   await act(async()=>{await vi.advanceTimersByTimeAsync(600);});
   expect(frameRequests).toBe(requests);
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play replay'}));});
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   expect(context().textContent).toContain('Viewing step 2 of 4');
   expect(frameRequests).toBe(requests+1);
