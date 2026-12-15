@@ -54,7 +54,7 @@ export function EvidenceCitations({ids,compact=false,returnTo}:{ids:unknown;comp
     const unmatched=citations.filter(c=>!c.target);
     const available=nav?.frame?Object.entries(nav.frame.private_views).filter(([actor])=>nav.view==='truth'||actor===nav.view).flatMap(([,actor])=>actor.research_evidence??[]):[];
     return <div className="evidence-citations compact-citations">
-      {!ids.length&&<small>None recorded</small>}
+      {!ids.length&&<small>Recorded citations: None recorded</small>}
       <ul aria-label="Linked evidence">{citations.filter(c=>c.target).map(({id,target},i)=>{
         const kinds=[...new Set(available.filter(r=>r.evidence_id===id).map(r=>r.kind))];
         const label=kinds.length===1?kinds[0].replaceAll('_',' '):'Evidence';

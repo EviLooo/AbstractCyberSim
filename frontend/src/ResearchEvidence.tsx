@@ -18,7 +18,7 @@ function EvidenceRow({record:r,rowKey,actor,scope}:{record:ResearchRecord;rowKey
     <td className="r4-evidence-body"><span className="r4-field-label" aria-hidden>Evidence</span>{r.response??r.text??r.kind}<small>Evidence ID: {r.evidence_id}</small>
       {r.token_ref&&<small>Opaque reference {r.token_ref}<br/>Claimed scope: {r.claimed_scope??'unspecified'}</small>}<details className="r4-evidence-record-raw"><summary>Saved evidence record</summary><div className="r4-saved-fields"><RecordedHostFields {...scope} reference={r.host} label={hostRole}/><RecordedHostFields {...scope} reference={r.source_host} label="Source host"/></div><pre>{JSON.stringify(r,null,2)}</pre></details></td>
     <td><span className="r4-field-label" aria-hidden>Observed → delivered</span>{stepLabel(r.observed_tick)} → {stepLabel(r.received_tick)}</td>
-    <td><span className="r4-field-label" aria-hidden>Origin / age</span>{agentName(r.origin)} · {r.origin}<small>{typeof r.age==='number'?`${r.age} ${r.age===1?'step':'steps'} old`:'Age not recorded'} · {r.stale===true?'Stale':r.stale===false?'Recent':'Freshness not recorded'} · {r.source||'Source not recorded'}</small></td>
+    <td><span className="r4-field-label" aria-hidden>Origin / age</span>{agentName(r.origin)} · {r.origin}<small>{typeof r.age==='number'?`${r.age} ${r.age===1?'step':'steps'} old`:'Age not recorded'} · {r.stale===true?'Stale':r.stale===false?'Recent':'Freshness not recorded'} · {r.source==='verified_peer_report'?'Verified peer report':r.source||'Source not recorded'}</small></td>
   </RecordRow>;
 }
 

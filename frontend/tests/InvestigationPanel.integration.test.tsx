@@ -35,7 +35,7 @@ test('all available messages remain inspectable beyond the 12-row window without
   const f=fixture();const template=f.messages[0];f.messages=Array.from({length:20},(_,i)=>({...template,id:`m${i}`,status:i===0?'pending':'delivered',payload:{text:i===0?'OLDEST_MESSAGE':'ROW_'+i}}));
   mount(f);open('Messages');expect(count('Messages')).toBe('20');expect(document.querySelectorAll('.message-row')).toHaveLength(12);
   const summary=screen.getByText('All available message records (20)');expect(summary.parentElement?.querySelector('pre')?.textContent).toContain('OLDEST_MESSAGE');
-  expect(summary.parentElement?.querySelector('pre')?.textContent).toContain('"pending"');expect(screen.getByText(/not a complete run history/)).toBeTruthy();
+  expect(summary.parentElement?.querySelector('pre')?.textContent).toContain('"pending"');expect(screen.getByText(/including messages from earlier steps/)).toBeTruthy();
 });
 
 test('private inbox count marks delivered entries while preserving every available inbox record in raw inspection',()=>{

@@ -33,7 +33,7 @@ export default function ReplayStrip({frame,view,focus,latest,requested,pending,u
         <button className="text-button" onClick={()=>seek(null)}>Latest</button>
         <button type="button" className="text-button r4-replay-events-toggle" aria-expanded={showEvents} aria-label="Recorded action markers" onClick={()=>setShowEvents(open=>!open)}>Events</button></div>
     </div>
-    <div className="r4-replay-grid"><div className="r4-replay-labels"><span>Step</span><span>Replay</span>{actors.map(actor=><span key={actor}>{agentName(actor)}</span>)}</div>
+    <div className="r4-replay-grid"><div className="r4-replay-labels"><span>Step</span><span aria-hidden="true"/>{actors.map(actor=><span key={actor}>{agentName(actor)}</span>)}</div>
       <div className="r4-replay-tracks">
         {position!==null&&<div className="r4-current-step" aria-hidden="true" style={{left:`calc(${position}% + ${7*(1-2*position/100)}px)`}}/>}
         <div className="r4-step-axis">{labels.map(tick=><button key={tick} className="r4-step-number" style={{left:stepPosition(tick,latest)+'%'}} aria-label={`View saved step ${tick}`} aria-current={frame?.tick===tick?'step':undefined} onClick={()=>seek(tick)}>{tick}</button>)}</div>
@@ -41,7 +41,7 @@ export default function ReplayStrip({frame,view,focus,latest,requested,pending,u
         {actors.map(actor=>{const count=actions.filter(a=>a.actor===actor).length;return <div key={actor} className="r4-event-track">{frame&&count>0&&<button type="button" className="r4-event" style={{left:stepPosition(frame.tick,latest)+'%'}} aria-label={`Open ${count} available action records for ${agentName(actor)} at step ${frame.tick}`} title="Records in the loaded frame; not complete history" onClick={()=>onRecords(actor)}/>}</div>;})}
       </div>
     </div>
-    <p className="r4-replay-events-note" id={replayHelp}>Updates the workspace. No simulation or model calls.{sparse&&' Use the slider for any step; some may be missing.'}</p>
+    <p className="r4-replay-events-note" id={replayHelp}>Updates the workspace. No simulation or model calls.{sparse&&' Use the slider to view a saved step.'}</p>
     {showEvents&&<p className="r4-replay-events-note">{actors.length?'Markers open records at the displayed step. They do not control separate replays.':'No recorded actions to mark in this scope at the displayed step.'}</p>}
     <span className="sr-only">Markers show available records in the loaded frame only. Unmarked steps do not imply no activity.</span>
   </section>;

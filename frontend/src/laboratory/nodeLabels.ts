@@ -53,7 +53,7 @@ export function compactAgentTarget(identity:Pick<ReturnType<typeof nodeLabel>,'n
   if(!identity.zone)return null;
   const alias=view==='truth'?compactAgentZones.get(identity.zone):undefined;
   const zone=alias&&!zones.some(entry=>shortZoneLabel(entry.label)===alias)?alias:identity.zone;
-  const name=identity.name.replace(/^(SERVER|USER) (\d+)$/,(_,kind:string,index:string)=>`${kind[0]}${kind.slice(1).toLowerCase()} ${index}`);
+  const name=identity.name;
   return {name,zone,shortenedZone:zone!==identity.zone};
 }
 

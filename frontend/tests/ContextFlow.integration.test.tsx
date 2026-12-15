@@ -111,6 +111,7 @@ test('latest failure and mismatched tick show unavailable state; obsolete failur
 });
 
 test('restored URL private actor is not replaced while loading; metadata polling does not invalidate historical frame',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   window.history.replaceState(null,'',`/?run=${TEST_RUN_ID}&tick=2&mode=team&view=Red_1&selection=Red_1`);defer=true;await mount();const p=pending.at(-1)!;
   expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');await finish(p);
   expect(context().textContent).toContain('Selected Agent 2');expect(screen.getByRole('button',{name:/^Organization$/}).getAttribute('aria-pressed')).toBe('true');
@@ -118,6 +119,7 @@ test('restored URL private actor is not replaced while loading; metadata polling
 });
 
 test('latest polling retains the last committed frame until accepted; absent private actor fallback waits for current frame',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_1'}});defer=true;runs=runs.map(r=>({...r,tick:5}));
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(context().textContent).toContain('Showing saved step 4');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');
   const p=pending.at(-1)!;delete fixture.frame.private_views.Red_1;await finish(p,5);expect(context().textContent).toContain('Viewing step 5');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_0');expect(context().textContent).toContain('No entity selected');
@@ -152,6 +154,7 @@ test('saved Replay advances and stops at its limit without reviving stale contex
 
 
 test('out-of-order metadata polling cannot rewind loaded frame context after a newer refresh',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();holdRunReads=true;const oldRuns=structuredClone(runs);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const oldRead=runReads.at(-1)!;
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const newRead=runReads.at(-1)!;
@@ -166,6 +169,7 @@ test('out-of-order metadata polling cannot rewind loaded frame context after a n
 // F-SA-01: a newer issued poll must not starve an older response that is
 // newer than every response accepted so far.
 test('F-SA-01 overlapping slow polls settle ticks 5 through 8 while a newer request is still pending',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();holdRunReads=true;
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});let previous=runReads.at(-1)!;
   for(const value of [5,6,7,8]){
@@ -179,6 +183,7 @@ test('F-SA-01 overlapping slow polls settle ticks 5 through 8 while a newer requ
 });
 
 test('F-SA-01 newest settled errors and successes cannot be overwritten by older poll outcomes',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();holdRunReads=true;
   async function issue(){await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});return runReads.at(-1)!;}
   const old=await issue(),newest=await issue();
@@ -364,4 +369,16 @@ test('short desktop moves the one replay strip above the persistent map and pres
   expect(within(usage).getByText('120')).toBeTruthy();
   expect(within(usage).queryByText('900')).toBeNull();
   expect(within(usage).queryByText('330')).toBeNull();
+});
+
+test('a cold saved link downloads one frame and does not poll every idle second',async()=>{
+  await mount();
+  expect(frameRequests).toBe(1);
+  const reads=()=>vi.mocked(fetch).mock.calls.filter(([url])=>String(url).startsWith('/api/runs?')).length;
+  const initial=reads();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5000);});
+  expect(reads()).toBe(initial);
+  expect(frameRequests).toBe(1);
+  await act(async()=>{window.dispatchEvent(new Event('focus'));});
+  expect(reads()).toBe(initial+1);
 });

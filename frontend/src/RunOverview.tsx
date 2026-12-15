@@ -9,6 +9,14 @@ import ObjectiveProgress from './ObjectiveProgress';
 import {displayName} from './language';
 import {Bot,Network as OrganizationIcon} from 'lucide-react';
 
+export function LoadingAgentRail({count}:{count:number}) {
+  return <section className="run-overview r4-agent-rail" aria-label="Loading agent records" aria-busy="true">
+    <div className="agent-activities" aria-hidden="true">
+      {Array.from({length:count},(_,i)=><div key={i} className="r4-agent-placeholder"><span/><span/><span/></div>)}
+    </div>
+  </section>;
+}
+
 export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatus,selected,rail=false,coordinator=false,supportsWorkerObjectives=false}:{frame:Frame;view:string;onSelect:(actor:string)=>void;onSelectTarget?:(host:string)=>void;runStatus?:string;selected?:string|null;rail?:boolean;coordinator?:boolean;supportsWorkerObjectives?:boolean}) {
   const data=projectOverview(frame,view);
   const status=runStatus??frame.status;
@@ -40,6 +48,8 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
         ?targetAction.proposal.target?(identity?hostSummary(identity):actionTargetLabel(frame,view,targetAction,projected)):'Not recorded'
         :null;
       const compactTarget=identity&&compactAgentTarget(identity,view,projected.zones);
+      const assignment=view==='truth'&&coordinator?frame.coordinator?.assignments?.[agent.id]:undefined;
+      const assigned=!!assignment&&!!action&&assignment.action===action.proposal.action&&assignment.target===action.proposal.target;
       const activity=action?actionName(action.proposal.action):agent.activity;
       const outcome=action?actionOutcome(action):agent.result;
       const goalSummary=supportsWorkerObjectives&&objective?.objective?<><span className="r4-agent-field-label">Goal:</span>{' '}<ObjectiveSummary frame={frame} view={view} state={objective} map={projected} shownHost={identity?.key}/></>:null;
@@ -59,7 +69,7 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
           {goalSummary&&<p className="r4-agent-goal-summary">{goalSummary}</p>}
           <details><summary>Recorded details</summary>
             {goalSummary&&<p className="r4-agent-goal-in-details">{goalSummary}</p>}
-            <div className="r4-saved-fields"><small>Agent ID: <code>{agent.id}</code></small>
+            <div className="r4-saved-fields">{assigned&&<small>Assigned by Coordinator</small>}<small>Agent ID: <code>{agent.id}</code></small>
             {action&&<><small>Saved action: <code>{action.proposal.action}</code></small><RecordedHostFields frame={frame} view={view} reference={action.proposal.target} label="Action target" map={projected}/></>}
             {compactTarget?.shortenedZone&&<small>Target zone: {identity?.zone}</small>}
             <ObjectiveRecordFields frame={frame} view={view} state={objective} map={projected}/></div>
@@ -67,7 +77,7 @@ export default function RunOverview({frame,view,onSelect,onSelectTarget,runStatu
           </details>
         </div>}
       </article>;
-    })}{rail&&coordinator&&view==='truth'&&<article className={'r4-agent-card'+(selected==='Coordinator'?' selected':'')}><button className="agent-activity" aria-pressed={selected==='Coordinator'} onClick={()=>onSelect('Coordinator')}><span className="r4-agent-identity"><span className="r4-avatar coordinator" aria-hidden="true"><OrganizationIcon size={18}/></span><span><strong>Coordinator</strong></span></span><span className="r4-agent-latest">Delivered reports only</span><small className="r4-agent-outcome">{frame.coordinator?`${Object.keys(frame.coordinator.delivered_reports).length} retained reports`:'Coordinator state not recorded'}</small></button></article>}</div>
+    })}{rail&&coordinator&&view==='truth'&&<article className={'r4-agent-card'+(selected==='Coordinator'?' selected':'')}><button className="agent-activity" aria-pressed={selected==='Coordinator'} onClick={()=>onSelect('Coordinator')}><span className="r4-agent-identity"><span className="r4-avatar coordinator" aria-hidden="true"><OrganizationIcon size={18}/></span><span><strong>Coordinator</strong></span></span><span className="r4-agent-latest">Assigns work and receives reports</span><small className="r4-agent-outcome">{frame.coordinator?`${Object.keys(frame.coordinator.delivered_reports).length} retained reports`:'Coordinator state not recorded'}</small></button></article>}</div>
   </section>
     {hasGoals&&<details className="objective-details"><summary>Agent goals · recorded objectives</summary><ObjectiveProgress frame={frame} view={view}/></details>}
   </>;

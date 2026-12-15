@@ -70,7 +70,7 @@ test('compact researcher targets distinguish matching host names and preserve ex
   }));
   const {container,rerender}=render(<RunOverview frame={frame} rail view="truth" onSelect={vi.fn()}/>);
   const compactTargets=()=>[...container.querySelectorAll('.r4-agent-target-compact')].map(el=>el.textContent);
-  expect(compactTargets()).toEqual(['Server 0 · Public Access','Server 0 · Restricted A','Server 0 · Restricted B']);
+  expect(compactTargets()).toEqual(['SERVER 0 · Public Access','SERVER 0 · Restricted A','SERVER 0 · Restricted B']);
   const publicCard=screen.getByRole('button',{name:/Target: SERVER 0 · Public Access Zone/}).closest('article')!;
   fireEvent.click(within(publicCard).getByText('Recorded details'));
   expect(within(publicCard).getByText('public_access_zone_subnet_server_host_0')).toBeTruthy();
@@ -81,7 +81,7 @@ test('compact researcher targets distinguish matching host names and preserve ex
   frame.truth.subnets.push({id:'public_access_subnet',cidr:'10.4.0.0/24'});
   frame.truth.hosts.push({...frame.truth.hosts[0],id:'public_access_subnet_server_host_0',subnet:'public_access_subnet',interfaces:[{'IP Address':'10.4.0.2'}]});
   rerender(<RunOverview frame={frame} rail view="truth" onSelect={vi.fn()}/>);
-  expect(compactTargets()[0]).toBe('Server 0 · Public Access Zone');
+  expect(compactTargets()[0]).toBe('SERVER 0 · Public Access Zone');
 });
 
 test('a private compact target shows the complete known CIDR without borrowing the truth zone name',()=>{
@@ -111,9 +111,9 @@ test('a supported method does not show a goal until this frame contains one; a m
 test('the Coordinator is named once and retains its delivered report scope',()=>{
   const frame=sampleFrame(),select=vi.fn();
   const {rerender}=render(<RunOverview frame={frame} rail coordinator view="truth" onSelect={select}/>);
-  const button=screen.getByRole('button',{name:/^Coordinator Delivered reports only/});
+  const button=screen.getByRole('button',{name:/^Coordinator Assigns work and receives reports/});
   expect(within(button).getAllByText('Coordinator')).toHaveLength(1);
-  expect(within(button).getByText('Delivered reports only')).toBeTruthy();
+  expect(within(button).getByText('Assigns work and receives reports')).toBeTruthy();
   expect(within(button).getByText(/retained reports/)).toBeTruthy();
   fireEvent.click(button);
   expect(select).toHaveBeenCalledExactlyOnceWith('Coordinator');
@@ -199,7 +199,7 @@ test('an unlabelled Replay step can be requested while the last displayed state 
   const props={frame,view:'truth',latest:10,playing:false,onSeek:seek,onPause:pause,onToggle:vi.fn(),onRecords:vi.fn()};
   const {rerender}=render(<ReplayStrip {...props} requested={null} pending={false}/>);
   const slider=screen.getByRole('slider',{name:'Replay step'});
-  expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent).toContain('Use the slider for any step; some may be missing.');
+  expect(document.getElementById(slider.getAttribute('aria-describedby')!)?.textContent).toContain('Use the slider to view a saved step.');
   expect(screen.queryByRole('button',{name:'View saved step 6'})).toBeNull();
   fireEvent.change(slider,{target:{value:'6'}});
   expect(pause).toHaveBeenCalledOnce();

@@ -13,10 +13,10 @@ export default function ActionEvidence({ frame, view="truth",focus,onSelectActio
   const deferred=frame?.suppressed_proposals?.filter(p=>includesActor(p.actor,view,focus))??[];
   return <section className="actions-panel"><div className="panel-heading"><h2>Actions<span className="sr-only"> at step {frame?.tick ?? '—'}</span></h2><span>Recorded proposals and outcomes</span></div>
     <table><thead><tr><th>Worker</th><th>Recorded proposal</th><th>Validation / outcome</th></tr></thead><tbody>{actions.map(({a,i}) => {
-      const target=frame&&a.proposal.target?actionTargetLabel(frame,view,a,map):'Not recorded';
+      const target=a.proposal.action==='Sleep'?null:frame&&a.proposal.target?actionTargetLabel(frame,view,a,map):'Not recorded';
       return <RecordRow key={i} record={recordKey('action',i)} label={`Action for ${a.actor}`}>
       <td className="r4-action-actor">{agentName(a.actor)}</td>
-      <td className="r4-action-content"><strong>{onSelectAction?<button type="button" className="record-link r4-action-select" aria-pressed={selectedAction===i} aria-label={`Select action for ${agentName(a.actor)}: ${actionName(a.proposal.action)} · Target: ${target}`} onClick={()=>onSelectAction(a,i)}>{actionName(a.proposal.action)}</button>:actionName(a.proposal.action)}</strong><small>Target: {target}</small>
+      <td className="r4-action-content"><strong>{onSelectAction?<button type="button" className="record-link r4-action-select" aria-pressed={selectedAction===i} aria-label={`Select action for ${agentName(a.actor)}: ${actionName(a.proposal.action)}${target?' · Target: '+target:''}`} onClick={()=>onSelectAction(a,i)}>{actionName(a.proposal.action)}</button>:actionName(a.proposal.action)}</strong>{target&&<small>Target: {target}</small>}
         <EvidenceCitations ids={a.proposal.basis_evidence_ids} compact returnTo={{tab:0,key:recordKey('action',i)}}/>
         <details className="action-technical"><summary>Action details</summary>
         <small>{agentName(a.actor)} · {a.actor}</small><small>Saved at: {stepLabel(frame?.tick)}</small><small>Saved action: {a.proposal.action}</small>

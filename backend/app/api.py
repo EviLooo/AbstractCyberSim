@@ -1,6 +1,8 @@
 """Local researcher API. Creating a run initializes it; only explicit controls step."""
 
 import asyncio
+import gzip
+import re
 
 import io
 
@@ -20,7 +22,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from fastapi.staticfiles import StaticFiles
 
@@ -359,9 +361,23 @@ def create_app(data_root: Path = DATA_ROOT):
 
     @app.get("/api/runs/{run_id}/frame")
 
-    async def frame(run_id: str, tick: int | None = Query(default=None, ge=0)):
+    def frame(request: Request, run_id: str, tick: int | None = Query(default=None, ge=0)):
+        # Keep disk I/O and serialization in FastAPI's worker pool. Store.frame
+        # validates the saved JSON, so no recursive jsonable_encoder pass is needed.
+        response = JSONResponse(store.frame(run_id, tick), headers={"Vary": "Accept-Encoding"})
+        if len(response.body) < 1024:
+            return response
 
-        return store.frame(run_id, tick)
+        # Compress only saved frames and only with explicit client support.
+        for value in request.headers.getlist("accept-encoding"):
+            for coding in value.split(","):
+                match = re.fullmatch(r"gzip(?:\s*;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?", coding.strip(), re.I)
+                if match:
+                    if float(match.group(1) or 1) == 0:
+                        return response
+                    return Response(gzip.compress(response.body, compresslevel=1), media_type="application/json",
+                                    headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+        return response
 
 
 
