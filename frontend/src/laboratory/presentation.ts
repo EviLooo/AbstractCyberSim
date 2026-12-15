@@ -1,6 +1,6 @@
 import type {Action,Frame} from '../types';
 import {projectNetwork} from '../projection';
-import {resolveHostReference} from './nodeLabels';
+import {recordedHostSummary,resolveHostReference} from './nodeLabels';
 
 // Presentation only. Raw saved values remain in the expandable record.
 export const actionName=(value:string)=>value.replace(/([a-z])([A-Z])/g,'$1 $2');
@@ -25,11 +25,12 @@ export function stepLabels(latest:number,current?:number):number[] {
   return [...new Set([...labels.filter(t=>t===current||Math.abs(t-current)/max>=.07),current])].sort((a,b)=>a-b);
 }
 export const stepPosition=(tick:number,latest:number)=>latest>0?Math.max(0,Math.min(100,tick/latest*100)):0;
+export const stepLabel=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?`Step ${value}`:'Not recorded';
 
 // Use a scoped, unambiguous label; the raw proposal remains in saved fields.
-export function actionTargetLabel(frame:Frame,view:string,action:Action):string {
+export function actionTargetLabel(frame:Frame,view:string,action:Action,map?:ReturnType<typeof projectNetwork>):string {
   const target=action.proposal.target;
   if(!target)return 'Target not recorded';
   if(view!=='truth'&&action.actor!==view)return 'Target not available in this lens';
-  return resolveHostReference(frame,view,target)?.label??target;
+  return recordedHostSummary(frame,view,target,map);
 }

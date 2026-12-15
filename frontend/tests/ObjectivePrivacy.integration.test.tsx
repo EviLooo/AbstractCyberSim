@@ -13,7 +13,7 @@ test.each(['Red_0','Red_1'])('%s objectives do not even read the other worker st
  const workers:NonNullable<Frame['objective_workers']>={[actor]:objective(actor)};
  Object.defineProperty(workers,peer,{enumerable:true,get(){throw new Error('Peer objective must not be read');}});
  render(<ObjectiveProgress frame={{...f.frame,objective_workers:workers}} view={actor}/>);
- expect(screen.getByText(new RegExp(actor+' SECRET TARGET'))).toBeTruthy();
+ expect(screen.getByText(new RegExp(actor+' SECRET TARGET'),{selector:'strong'})).toBeTruthy();
  expect(document.body.textContent).not.toContain(peer+' SECRET');
 });
 test.each(['Red_0','Red_1'])('mounted private %s excludes peer targets and investigative records',async actor=>{
@@ -23,13 +23,14 @@ test.each(['Red_0','Red_1'])('mounted private %s excludes peer targets and inves
  window.history.replaceState(null,'',`/?run=${TEST_RUN_ID}&view=${actor}`);
  vi.stubGlobal('fetch',vi.fn<typeof fetch>(async(input,init)=>{
   const url=new URL(String(input),window.location.origin);
-  if(url.pathname==='/api/runs')return new Response(JSON.stringify([f.run]));
+  if(url.pathname==='/api/runs')return new Response(JSON.stringify([{...f.run,hierarchy_mode:'objectives_v2'}]));
   if(url.pathname==='/api/capabilities')return new Response(JSON.stringify(f.capabilities));
   if(url.pathname.endsWith('/frame'))return new Response(JSON.stringify(frame));
   if(url.pathname==='/api/configs/validate'&&init?.method==='POST')return new Response(String(init.body));
   throw new Error('No live requests permitted');
  }));
  await act(async()=>{render(<App/>);await vi.advanceTimersByTimeAsync(250);});
+ fireEvent.click(screen.getByText('Agent goals · recorded objectives'));
  expect(screen.getByRole('region',{name:'Worker objectives'}).textContent).toContain(actor+' SECRET TARGET');
  expect(document.body.textContent).not.toContain(peer+' SECRET');
  const story=screen.getByRole('region',{name:'Simulation overview'});expect(within(story).getAllByRole('button',{name:/^Agent [0-9]+ /})).toHaveLength(1);

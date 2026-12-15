@@ -28,14 +28,14 @@ test('counts distinguish global all-status messages, private delivered inbox, kn
   app.rerender(<InvestigationPanel frame={f} view="Red_1" runId="run"/>);expect(count('Messages')).toBe('0');
   const missing=fixture();Reflect.deleteProperty(missing,'actions');Reflect.deleteProperty(missing,'decisions');Reflect.deleteProperty(missing,'messages');
   app.rerender(<InvestigationPanel frame={missing} view="truth" runId="run"/>);expect(count('Actions & decisions')).toBe('Not recorded');expect(count('Messages')).toBe('Not recorded');open('Messages');expect(screen.getByText('Message records not recorded in this view.')).toBeTruthy();
-  const zero=fixture();zero.actions=[];zero.decisions={};zero.messages=[];app.rerender(<InvestigationPanel frame={zero} view="truth" runId="run"/>);expect(count('Actions & decisions')).toBe('0');expect(count('Messages')).toBe('0');expect(screen.getByText('No available message records in this view at this tick.')).toBeTruthy();
+  const zero=fixture();zero.actions=[];zero.decisions={};zero.messages=[];app.rerender(<InvestigationPanel frame={zero} view="truth" runId="run"/>);expect(count('Actions & decisions')).toBe('0');expect(count('Messages')).toBe('0');expect(screen.getByText('No available message records in this view at this step.')).toBeTruthy();
 });
 
 test('all available messages remain inspectable beyond the 12-row window without changing status or history meaning',()=>{
   const f=fixture();const template=f.messages[0];f.messages=Array.from({length:20},(_,i)=>({...template,id:`m${i}`,status:i===0?'pending':'delivered',payload:{text:i===0?'OLDEST_MESSAGE':'ROW_'+i}}));
   mount(f);open('Messages');expect(count('Messages')).toBe('20');expect(document.querySelectorAll('.message-row')).toHaveLength(12);
   const summary=screen.getByText('All available message records (20)');expect(summary.parentElement?.querySelector('pre')?.textContent).toContain('OLDEST_MESSAGE');
-  expect(summary.parentElement?.querySelector('pre')?.textContent).toContain('"pending"');expect(screen.getByText(/not a complete run history/)).toBeTruthy();
+  expect(summary.parentElement?.querySelector('pre')?.textContent).toContain('"pending"');expect(screen.getByText(/including messages from earlier steps/)).toBeTruthy();
 });
 
 test('private inbox count marks delivered entries while preserving every available inbox record in raw inspection',()=>{
@@ -71,8 +71,8 @@ test('Timeline uses the existing projected records only once and keeps observati
   const f=fixture();f.truth.research_truth={response:{history:[{type:'research_defender_decision',decision_tick:2,actor:'SENSOR_A',host:'HOST_A',action:'Restore'}]}};
   f.private_views.Red_0.research_evidence=[{host:'10.0.0.1',kind:'diagnostic',evidence_id:'ev',origin:'Red_0',source:'self_observed',observed_tick:1,received_tick:3,age:3,stale:false,response:'tcp_handshake'}];
   mount(f);open('Evidence');expect(screen.queryByRole('heading',{name:'Defender decisions'})).toBeNull();open('Timeline');
-  expect(screen.getAllByRole('heading',{name:'Defender decisions'})).toHaveLength(1);expect(screen.getByText('Restore')).toBeTruthy();expect(screen.getByText(/entries can carry earlier ticks/)).toBeTruthy();
-  const row=screen.getByText('tcp_handshake · Red_0 · self_observed').closest('li')!;expect(within(row).getByText('Step 1')).toBeTruthy();expect(within(row).getByText('Step 3')).toBeTruthy();
+  expect(screen.getAllByRole('heading',{name:'Defender decisions'})).toHaveLength(1);expect(screen.getByText('Defender chose to restore a host')).toBeTruthy();expect(screen.getByText(/may refer to earlier steps/)).toBeTruthy();
+  const row=screen.getByText('TCP handshake observed').closest('li')!;expect(within(row).getByText('Step 1')).toBeTruthy();expect(within(row).getByText('Step 3')).toBeTruthy();
   expect(screen.getByRole('tabpanel').querySelector('.timeline-scroll, table')).toBeNull();
 });
 
@@ -82,9 +82,9 @@ test('only timeline records with explicit saved clocks in range can seek',()=>{
   render(<InvestigationPanel frame={frame} view="truth" runId="run" latestSavedStep={4} onSeekStep={seek}/>);
   open('Timeline');
   const missing=screen.getByText('Missing clock').closest('li')!;
-  expect(within(missing).getAllByText('Not recorded')).toHaveLength(3);
+  expect(within(missing).getAllByText('Not recorded')).toHaveLength(2);
   expect(within(missing).queryByRole('button')).toBeNull();
-  const zero=within(screen.getByText('Recorded zero').closest('li')!).getByRole('button',{name:'View observed step 0'});
+  const zero=within(screen.getByText('Recorded zero').closest('li')!).getByRole('button',{name:'View signal step 0'});
   fireEvent.click(zero);
   expect(seek).toHaveBeenCalledExactlyOnceWith(0);
   expect(document.activeElement).toBe(screen.getByRole('tabpanel'));
@@ -95,7 +95,7 @@ test('scope/tick/unavailable transitions retain tab choice, reset raw disclosure
   const f=fixture();const app=mount(f);open('Messages');const all=screen.getByText(/All available message records/).parentElement as HTMLDetailsElement;fireEvent.click(all.querySelector('summary')!);expect(all.open).toBe(true);
   app.rerender(<InvestigationPanel frame={f} view="Red_0" runId="run"/>);expect(tab('Messages').getAttribute('aria-selected')).toBe('true');expect((screen.getByText(/All available message records/).parentElement as HTMLDetailsElement).open).toBe(false);
   app.rerender(<InvestigationPanel frame={null} view="Red_0" runId="run" pending/>);expect(screen.getByText('Waiting for the requested saved message records.')).toBeTruthy();expect(count('Messages')).toBe('Not recorded');
-  const next=fixture();next.tick=2;next.private_views.Red_0.inbox=[];app.rerender(<InvestigationPanel frame={next} view="Red_0" runId="run"/>);expect(screen.getByText(/Saved frame t2/)).toBeTruthy();expect(count('Messages')).toBe('0');
+  const next=fixture();next.tick=2;next.private_views.Red_0.inbox=[];app.rerender(<InvestigationPanel frame={next} view="Red_0" runId="run"/>);expect(screen.getByText(/Displayed step 2/)).toBeTruthy();expect(count('Messages')).toBe('0');
 });
 
 test('older and nonresearch frames show honest section/profile availability rather than inventing records',()=>{

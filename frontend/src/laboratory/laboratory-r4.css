@@ -12,6 +12,7 @@
 .workbench-shell .r4-laboratory .run-tags{font-size:11px;gap:5px 12px;letter-spacing:0}
 .workbench-shell .r4-laboratory .run-tags .status{font-size:11px}
 .workbench-shell .r4-laboratory .run-buttons{gap:5px;flex-wrap:wrap}
+.r4-live-label{color:var(--ui-muted);font-size:11px;font-weight:600;white-space:nowrap}
 .workbench-shell .r4-laboratory .run-buttons :is(.primary,.secondary){min-height:30px;padding:5px 8px;font-size:12px}
 .workbench-shell .r4-laboratory .context-bar{display:grid;position:relative;grid-template-columns:minmax(146px,190px) minmax(0,1fr) auto;gap:2px 8px;align-items:center;margin:0;padding:5px 9px;border-radius:8px;min-width:0}
 .workbench-shell .r4-laboratory .context-scope{grid-row:1/3;font-size:11px;gap:3px}
@@ -32,6 +33,15 @@
 .workbench-shell .r4-laboratory .casefile-usage>details>div{position:absolute;z-index:12;right:0;top:calc(100% + 5px);width:360px;max-width:calc(100vw - 32px);max-height:60dvh;overflow:auto;background:white;border:1px solid var(--ui-border);box-shadow:0 8px 30px #20345318;padding:12px;border-radius:8px}
 .workbench-shell .r4-laboratory .workbench-layout{display:grid;grid-template-columns:232px minmax(0,1fr) 376px;grid-template-areas:"agents map case";gap:24px;align-items:start;margin:0}
 .workbench-agents{grid-area:agents;min-width:0}
+.r4-agent-placeholder{padding:14px 10px;background:white;border:1px solid var(--ui-border);border-radius:9px}
+.r4-agent-placeholder span{display:block;height:9px;border-radius:5px;background:#e5ebf3}
+.r4-agent-placeholder span:first-child{width:60%;height:14px}
+.r4-agent-placeholder span+span{margin-top:11px}
+.r4-agent-placeholder span:last-child{width:76%}
+.workbench-shell .r4-laboratory .graph.loading{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;background:#f8fafd}
+.r4-loading-state{max-width:90%;text-align:center;color:#52637a;overflow-wrap:anywhere}
+.r4-loading-state strong{display:block;margin-top:6px;color:#253955;font-size:1rem}
+.r4-laboratory .investigation-navigation [role=tab]:disabled{cursor:wait}
 .workbench-shell .r4-laboratory .workbench-map{grid-area:map;min-width:0;container-type:inline-size}
 .workbench-shell .r4-laboratory .workbench-casefile{grid-area:case;display:flex;flex-direction:column;gap:0;height:var(--r4-workspace-height,calc(100dvh - 250px));min-height:300px;border:1px solid var(--ui-border);border-radius:10px;overflow:hidden;background:white;min-width:0}
 .workbench-shell .r4-laboratory .r4-agent-rail{display:block;padding:0;margin:0;background:transparent;border:0;min-width:0}
@@ -43,24 +53,30 @@
 .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:0}
 .r4-agent-card{min-width:0;border:1px solid var(--ui-border);border-radius:9px;background:white;overflow:hidden}
 .r4-agent-card.selected{border-color:#779ce7;box-shadow:inset 3px 0 #245bd7;background:#f8faff}
-.workbench-shell .r4-laboratory .agent-activity{display:grid;gap:9px;width:100%;border:0;box-shadow:none;border-radius:0;background:transparent;padding:12px 13px 8px;min-height:0;text-align:left}
+.workbench-shell .r4-laboratory .agent-activity{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:6px;width:100%;border:0;box-shadow:none;border-radius:0;background:transparent;padding:10px 13px 6px;min-height:0;text-align:left}
+.workbench-shell .r4-laboratory .agent-activity.r4-worker-activity{row-gap:4px;padding-bottom:2px}
 .r4-agent-identity{display:flex;align-items:center;gap:9px;min-width:0}
-.workbench-shell .r4-laboratory .r4-agent-identity strong{display:block;font-size:14px;font-weight:650}
-.workbench-shell .r4-laboratory .r4-agent-identity small{display:block;font:11px/1.5 Consolas,monospace;color:var(--ui-muted)}
+.r4-agent-identity>span:last-child{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:5px;min-width:0}
+.workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:14px;font-weight:650}
+.workbench-shell .r4-laboratory .r4-agent-identity small{font-size:11px;line-height:1.4;color:var(--ui-muted)}
 .r4-avatar{display:grid;place-items:center;width:29px;height:29px;border-radius:8px;background:#e7f1ee;color:#366661;flex:none}
 .r4-avatar.coordinator{background:#f8eee9;color:#a74327}
 .r4-agent-latest{display:grid;gap:2px;min-width:0;font-size:12px}
-.workbench-shell .r4-laboratory .r4-agent-latest strong{font-size:13px;font-weight:600;line-height:1.4}
-.r4-agent-latest>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.4}
+.r4-agent-action{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.workbench-shell .r4-laboratory .r4-agent-action strong{min-width:0;font-size:13px;font-weight:600;line-height:1.4}
+.r4-agent-target{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.4}
+.r4-agent-target-compact{display:none}
 .r4-agent-outcome{justify-self:start;font-size:11px;line-height:1.4;padding:3px 6px;border-radius:4px;color:#43526b;background:#eef2f8}
 .r4-agent-outcome.TRUE{background:#e8f3ec;color:#256044}
 .r4-agent-outcome.IN_PROGRESS{background:#edf3ff;color:#245bd7}
 .r4-agent-outcome.FALSE,.r4-agent-outcome.rejected{background:#fff2da;color:#805019}
 .r4-agent-goal{padding:0 13px 10px;font-size:12px;min-width:0}
-.r4-agent-goal>span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ui-muted)}
-.workbench-shell .r4-agent-goal>p{font-size:12px;margin:3px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.workbench-shell .r4-laboratory :is(.r4-agent-target,.r4-agent-goal) .r4-agent-field-label{font-size:11px;font-weight:600;color:var(--ui-muted)}
+.r4-goal-zone{display:block;font-size:11px;color:var(--ui-muted)}
+.workbench-shell .r4-agent-goal>p{font-size:12px;line-height:1.35;margin:0;overflow-wrap:anywhere}
 .workbench-shell .r4-agent-goal summary{font-size:11px;min-height:24px;padding:2px 0}
 .workbench-shell .r4-agent-goal details p{font-size:12px;overflow-wrap:anywhere}
+.r4-agent-goal-in-details{display:none}
 .workbench-shell .r4-laboratory .objective-details{margin-top:8px;padding:6px 8px}
 .workbench-shell .r4-laboratory .objective-details .results-panel{max-height:none;overflow:visible}
 .workbench-shell .r4-laboratory .objective-details table{display:block;overflow-wrap:anywhere}
@@ -102,7 +118,7 @@
 .r4-target-ring{position:absolute;transform:translate(-50%,-50%);border:2px dashed #c58a17;border-radius:50%;pointer-events:none}
 .workbench-shell .r4-target-note{font-size:11px;margin:0;padding:4px 10px;color:#79540b}
 .workbench-shell .r4-laboratory .graph-stage[data-topology-level]:not([data-topology-level=team]) .graph{background-color:#f8fafd;background-image:radial-gradient(#bdcbda75 1px,transparent 1px);background-size:18px 18px}
-.r4-topology-bar{position:absolute;z-index:2;inset:7px 9px auto;display:flex;gap:5px 8px;align-items:center;flex-wrap:wrap;color:#435675;font-size:11px;pointer-events:none}
+.r4-topology-bar{padding:5px 9px;display:flex;gap:5px 8px;align-items:center;flex-wrap:wrap;color:#435675;font-size:11px;pointer-events:none}
 .r4-topology-bar :is(button,details){pointer-events:auto}
 .r4-topology-bar>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
 .r4-topology-switch{display:inline-flex;padding:2px;gap:2px;border:1px solid #dbe4f0;border-radius:7px;background:#f4f7fc}
@@ -151,7 +167,7 @@
 .workbench-shell .r4-laboratory .compact-citations{margin:6px 0;font-size:12px}
 .workbench-shell .r4-laboratory .compact-citations ul{margin:2px 0;padding:0;gap:5px}
 .workbench-shell .r4-laboratory .compact-citations li{border:0;padding:0;overflow-wrap:anywhere}
-.workbench-shell .r4-laboratory .compact-citations .record-link{min-height:28px;display:inline-flex;justify-content:flex-start;text-align:left;font-size:12px;padding:4px 7px;border-radius:5px;background:#f0f4fc;color:#2453a3;width:100%}
+.workbench-shell .r4-laboratory .compact-citations .record-link{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:start;text-align:left;white-space:normal;min-width:0;min-height:28px;font-size:12px;padding:4px 7px;border-radius:5px;background:#f0f4fc;color:#2453a3;width:100%}
 .workbench-shell .r4-laboratory .citation-technical summary{font-size:11px;min-height:25px}
 .workbench-shell .r4-laboratory .evidence-index{display:flex;flex-wrap:wrap;gap:5px;font-size:11px;margin-bottom:10px}
 .workbench-shell .r4-laboratory .investigation-evidence-layout{display:block}
@@ -176,6 +192,7 @@
 .r4-replay-heading>strong{font-weight:600}.r4-replay-heading>div{display:flex;align-items:center;gap:3px}
 .workbench-shell .r4-replay .icon-button{min-height:26px;min-width:26px;padding:2px}
 .workbench-shell .r4-replay .text-button{min-height:26px;padding:2px 6px}
+.r4-replay-playback{white-space:nowrap}
 .r4-replay-grid{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px}
 .r4-replay-labels{display:grid;grid-template-rows:20px 22px;grid-auto-rows:18px;font-size:11px;line-height:18px;color:var(--ui-muted)}
 .r4-replay-tracks{display:grid;grid-template-rows:20px 22px;grid-auto-rows:18px;position:relative;min-width:0}
@@ -256,24 +273,37 @@
 .r4-replay-state small{color:var(--ui-muted);font-size:11px}
 .workbench-shell .r4-replay-events-toggle[aria-expanded=true]{background:#edf3ff;color:var(--ui-accent)}
 .workbench-shell .r4-replay-events-note{font-size:11px;line-height:1.3;margin:4px 0 0;color:var(--ui-muted)}
-@media(min-width:901px) and (max-width:1320px) and (min-height:801px){
- .workbench-shell .r4-laboratory .agent-activity{padding:6px 9px;gap:4px;justify-items:start}
- .workbench-shell .r4-laboratory .r4-agent-goal{padding-bottom:0}
- .workbench-shell .r4-laboratory .r4-mission-summary>summary,.workbench-shell .r4-laboratory .objective-details>summary{min-height:21px;padding-block:2px}
- .r4-replay{padding:7px 10px}
-}
 @media(max-width:1320px){
  .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:clamp(124px,14vw,182px) minmax(0,1fr) clamp(266px,27vw,350px);grid-template-areas:"agents map case";gap:12px}
  .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:minmax(0,1fr);gap:6px}
  .workbench-shell .r4-laboratory .r4-mission-summary{padding:2px 8px;margin:0 0 5px}
  .workbench-shell .r4-laboratory .agent-activity{padding:8px 10px;gap:5px}
+ .workbench-shell .r4-laboratory .agent-activity.r4-worker-activity{row-gap:2px;padding:4px 8px 0}
  .workbench-shell .r4-laboratory .r4-agent-identity strong{font-size:13px}
  .r4-agent-identity .r4-avatar{width:25px;height:25px}
  .workbench-shell .r4-laboratory .r4-agent-identity small{font-size:11px}
- .r4-agent-latest>strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .r4-agent-latest>span{display:none}
- .r4-agent-goal{padding:0 10px 5px}.r4-agent-goal>span,.workbench-shell .r4-agent-goal>p{display:none}
+ .r4-worker-activity .r4-agent-identity{gap:4px}
+ .r4-worker-activity .r4-agent-identity>span:last-child{column-gap:4px}
+ .r4-worker-activity .r4-avatar{width:19px;height:19px}
+ .r4-worker-activity .r4-avatar>svg{width:14px;height:14px}
+ .r4-agent-action{gap:1px 5px}
+ .workbench-shell .r4-laboratory .r4-agent-action strong{font-size:12px;line-height:1.25}
+ .r4-agent-action .r4-agent-outcome{padding-block:0;line-height:1.25}
+ .workbench-shell .r4-laboratory .agent-activity .r4-agent-target{line-height:1.25}
+ .r4-agent-target-full{display:none}
+ .workbench-shell .r4-laboratory .agent-activity .r4-agent-target-compact{display:inline;font-size:11px;line-height:inherit}
+ .workbench-shell .r4-laboratory .agent-activity .r4-agent-target-location{display:inline-block;max-width:100%;font-size:inherit;line-height:inherit}
+ .workbench-shell .r4-laboratory .r4-agent-goal{padding:0 8px 3px}
+ .workbench-shell .r4-laboratory .r4-agent-goal>details>summary{min-height:18px;line-height:16px;padding-block:1px}
+ .r4-agent-goal-summary{display:none}
+ .r4-agent-goal-in-details{display:block}
  .workbench-shell .r4-laboratory .objective-details{padding:2px 8px;margin:4px 0 0}
+}
+@media(min-width:901px) and (max-width:1320px) and (min-height:801px){
+ .workbench-shell .r4-laboratory .agent-activity{padding:6px 9px;gap:4px}
+ .workbench-shell .r4-laboratory .r4-agent-goal{padding-bottom:0}
+ .workbench-shell .r4-laboratory .r4-mission-summary>summary,.workbench-shell .r4-laboratory .objective-details>summary{min-height:21px;padding-block:2px}
+ .r4-replay{padding:7px 10px}
 }
 @media(max-width:1100px){
  .workbench-shell .r4-laboratory .graph-node-picker{max-width:90px;min-width:60px}
@@ -305,14 +335,14 @@
  .workbench-shell .r4-laboratory .context-boundary,.workbench-shell .r4-laboratory .context-state{grid-column:1;grid-row:auto}
  .workbench-shell .r4-laboratory .context-selection{grid-column:2;grid-row:2/4}
  .workbench-shell .r4-laboratory .investigation-navigation [role=tab]{font-size:11px;padding-inline:3px}
- .r4-topology-bar{inset:6px 7px auto;gap:4px}
+ .r4-topology-bar{padding:4px 7px;gap:4px}
 }
 @media(min-width:901px) and (max-height:800px){
  .workbench-shell .workspace:has(.r4-laboratory)>.page-heading{padding:5px 0}
  .workbench-shell .r4-laboratory .workbench-layout{grid-template-columns:clamp(120px,13vw,182px) minmax(0,1fr) clamp(264px,27vw,350px);grid-template-areas:"agents map case";gap:12px}
  .workbench-shell .r4-laboratory .r4-agent-rail .agent-activities{grid-template-columns:minmax(0,1fr);gap:6px}
  .workbench-shell .r4-laboratory .agent-activity{padding:6px 9px;gap:3px;justify-items:start}
- .workbench-shell .r4-laboratory .r4-agent-identity small,.workbench-shell .r4-laboratory .r4-agent-goal{display:none}
+ .workbench-shell .r4-laboratory .r4-agent-goal{padding:0 9px 3px}
  .workbench-shell .r4-laboratory .network-panel{min-width:0}
  .workbench-shell .r4-laboratory .r4-mission-summary,.workbench-shell .r4-laboratory .objective-details{padding:2px 8px;margin:2px 0}
  .workbench-shell .r4-laboratory .graph-node-picker{max-width:85px;min-width:65px}
@@ -361,8 +391,14 @@
 .r4-laboratory .r4-inspected-fields dd{margin:0;overflow-wrap:anywhere}
 .r4-laboratory .r4-inspected-name{margin:0 0 4px;font-size:15px}
 .r4-laboratory .r4-field-caption,.r4-laboratory .r4-record-shortcuts small{display:block;font-size:11px;color:var(--ui-muted)}
-.r4-laboratory .compact-citations li .record-link{display:grid;text-align:left;white-space:normal;min-width:0;gap:1px}
+.r4-citation-meta{grid-column:1;grid-row:1}
+.r4-citation-id{grid-column:1;grid-row:2}
+.r4-laboratory .compact-citations .r4-citation-meta strong{font-weight:600;text-transform:capitalize}
+.r4-citation-id{font-size:11px}
+.r4-citation-open{grid-column:2;grid-row:1}
 .r4-laboratory .compact-citations li code{font-size:11px;overflow-wrap:anywhere;color:inherit}
+.r4-saved-fields{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.r4-timeline-clock::first-letter{text-transform:uppercase}
 .r4-evidence-host strong{font-weight:650}
 
 .workbench-shell .r4-laboratory .laboratory-summary>div>small{display:block;color:var(--ui-muted);font-size:11px;line-height:1.2}
@@ -378,3 +414,19 @@
  .workbench-shell .r4-laboratory .graph-tools{position:static;padding:3px 8px 5px;flex-wrap:wrap;border-bottom:1px solid var(--ui-border)}
  .workbench-shell .r4-laboratory .graph-node-picker{flex:1;max-width:160px}
 }
+
+/* Keep the map key and topology controls out of the canvas coordinate space. */
+.r4-link-key{margin:0;padding:5px 9px;color:#354c67;font-size:12px;line-height:1.35;background:#f8fafd}
+.workbench-shell .r4-laboratory .r4-pending{display:block;font-size:10px;line-height:1.2;color:#6c531b}
+.workbench-shell .r4-laboratory .investigation-navigation [role=tab]{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;padding-inline:2px}
+.workbench-shell .r4-laboratory .decision-diagnostics details:has(table){overflow-x:auto}
+.workbench-shell .r4-laboratory .decision-diagnostics table{min-width:33rem;table-layout:auto}
+.workbench-shell .r4-laboratory .decision-diagnostics th{word-break:normal;overflow-wrap:normal;white-space:normal}
+.workbench-shell .r4-laboratory .decision-diagnostics th:first-child{min-width:9rem}
+.workbench-shell .r4-laboratory .decision-diagnostics th:not(:first-child){min-width:5rem}
+.workbench-shell .r4-laboratory .r4-live-label{white-space:normal}
+
+.workbench-shell .r4-laboratory .investigation-navigation [role=tablist]{padding-inline:3px;gap:1px}
+.workbench-shell .r4-laboratory .mission-evidence :is(article,details,td,code,small,.panel-heading){min-width:0;overflow-wrap:anywhere}
+.workbench-shell .r4-laboratory .mission-evidence .panel-heading{flex-wrap:wrap}
+.workbench-shell .r4-laboratory .mission-evidence .record-link{white-space:normal;text-align:left}

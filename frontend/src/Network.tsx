@@ -313,9 +313,12 @@ export default function Network({frame,run,view,mode,selected=null,focus=null,ac
       {targetText&&<span title={targetText}>{actionTarget||actionZone?'Recorded target: '+targetText:'Target not resolved in this lens: '+targetText}</span>}
       {targetZone&&focusedZone?.id!==targetZone&&<button type="button" className="record-link" onClick={()=>openZone(targetZone)}>Open target zone</button>}
     </div>}
+      {mode==='network'&&!!projection.hosts.length&&<ZoneOverview zones={projection.zones} hosts={zoneHostCount} hasRelations={relations.length>0} dense={projection.zones.length>4||projection.hosts.length>18} level={availableLevel} focused={focusedZone} canExpand={canExpand} onLevel={next=>setPreference({scope,level:next})} onBack={()=>setZoneFocus(null)}/>}
+    {mode==='network'&&<p className="r4-link-key">Lines show network links, not access.
+      {links.some(link=>String(link.classes).includes('observed-probe'))&&<> Arrows show recorded connection tests. Red means failure, including timeouts. Dashed arrows mark reported or stale observations.</>}
+    </p>}
     <div className="graph-stage" data-topology-level={scene}>
       <div className="graph" style={{visibility:labelsReady?'visible':'hidden'}} ref={container} aria-label={mode==='network'?'CybORG network graph':'Agent communication graph'}/>
-      {mode==='network'&&!!projection.hosts.length&&<ZoneOverview zones={projection.zones} hosts={zoneHostCount} hasRelations={relations.length>0} dense={projection.zones.length>4||projection.hosts.length>18} level={availableLevel} focused={focusedZone} canExpand={canExpand} onLevel={next=>setPreference({scope,level:next})} onBack={()=>setZoneFocus(null)}/>}
       <div className="r4-map-labels">{labels.map(label=>{
         if(label.kind==='aggregate'){
           const zone=zonesById.get(label.zoneId!),summary=summaries.get(label.zoneId!);

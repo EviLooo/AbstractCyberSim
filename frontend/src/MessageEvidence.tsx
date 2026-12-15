@@ -5,6 +5,7 @@ import {recordKey} from './investigationNavigationProjection';
 import { ArrowRight, Radio } from 'lucide-react';
 import type { Frame, Message } from './types';
 import {indexedMessages} from './laboratory/caseScope';
+import {stepLabel} from './laboratory/presentation';
 
 export function availableMessages(frame:Frame|null,view:string,focus?:string|null):Message[]|null {
   return indexedMessages(frame,view,focus)?.map(entry=>entry.message)??null;
@@ -20,17 +21,16 @@ export default function MessageEvidence({frame,view,pending=false,focus,expanded
   const reveal=all||!!nav?.request?.keys.some(k=>k.startsWith('inbox-'));
   const delivered=rows?.filter(({message})=>message.status==='delivered').length;
   return <section className="messages-panel">
-    <div className="panel-heading"><Radio size={16}/><h2>Message transport</h2><span>Saved frame only</span></div>
+    <div className="panel-heading"><Radio size={16}/><h2>Message transport</h2><span>Displayed step only</span></div>
     {rows===null ? <p className="empty-cell">{frame?'Message records not recorded in this view.':pending?'Waiting for the requested saved message records.':'No saved frame loaded.'}</p> : <>
-      <p className="investigation-caption">{view==='truth'?rows.length+' recorded messages, all statuses'+(focus?' (sent or addressed to this agent)':' (all agents)')+'; '+delivered+' delivered':rows.length+' available inbox entries; '+delivered+' marked delivered'}{focus?' · '+agentName(focus)+' focus':''} · {reveal?rows.length:Math.min(12,rows.length)} shown below. Counts refer to the loaded frame, not a complete run history.</p>
+      <p className="investigation-caption">{view==='truth'?rows.length+' recorded messages, all statuses'+(focus?' (sent or addressed to this agent)':' (all agents)')+'; '+delivered+' delivered':rows.length+' available inbox entries; '+delivered+' marked delivered'}{focus?' · '+agentName(focus)+' focus':''} · {reveal?rows.length:Math.min(12,rows.length)} shown below. Counts use the records available at this step, including messages from earlier steps.</p>
       {rows.length>12&&!nav?.request?.keys.some(k=>k.startsWith('inbox-'))&&<button type="button" className="record-link" onClick={()=>setAll(a=>!a)}>{all?'Show latest 12 messages':'Show all available message records'}</button>}
-      <div className="message-list">{(reveal?rows:rows.slice(-12)).slice().reverse().map(({message,index})=><MessageRow key={message.id??index} m={message} index={index} focus={focus} expanded={expanded} onExpanded={onExpanded}/>)}{!rows.length&&<p className="empty-cell">No available message records in this view at this tick.</p>}</div>
+      <div className="message-list">{(reveal?rows:rows.slice(-12)).slice().reverse().map(({message,index})=><MessageRow key={message.id??index} m={message} index={index} focus={focus} expanded={expanded} onExpanded={onExpanded}/>)}{!rows.length&&<p className="empty-cell">No available message records in this view at this step.</p>}</div>
       {!!rows.length&&<details className="investigation-raw"><summary>All available message records ({rows.length})</summary><pre>{JSON.stringify(rows.map(({message})=>message),null,2)}</pre></details>}
     </>}
   </section>;
 }
 
-const tick=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)?'t'+value:'Not recorded';
 const fieldName=(key:string)=>key.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 
 function FieldValue({value}:{value:unknown}) {
@@ -58,16 +58,16 @@ function MessageRow({m,index,focus,expanded,onExpanded}:{m:Message;index:number;
     <summary>
       <span className="r4-message-route">{agentName(m.sender)} <ArrowRight size={13} aria-hidden/> {agentName(m.recipient)}</span>
       <span className={'message-state '+m.status}>{m.status?displayName(m.status):'Not recorded'}</span>
-      <small className="r4-message-preview">{m.kind?fieldName(m.kind):'Type not recorded'} · {tick(m.created_tick)}{direction?' · '+direction:''}</small>
+      <small className="r4-message-preview">{m.kind?fieldName(m.kind):'Type not recorded'} · {stepLabel(m.created_tick)}{direction?' · '+direction:''}</small>
       {typeof preview==='string'&&preview.trim()&&<span className="r4-message-excerpt">{preview}</span>}
     </summary>
     {visible&&<div className="r4-message-body">
       <dl className="r4-message-meta">
         <div><dt>Sender</dt><dd>{agentName(m.sender)} · {m.sender}</dd></div>
         <div><dt>Recipient</dt><dd>{agentName(m.recipient)} · {m.recipient}</dd></div>
-        <div><dt>Created</dt><dd>{tick(m.created_tick)}</dd></div>
-        <div><dt>Scheduled</dt><dd>{tick(m.due_tick)}</dd></div>
-        <div><dt>Resolved</dt><dd>{tick(m.resolved_tick)}</dd></div>
+        <div><dt>Created</dt><dd>{stepLabel(m.created_tick)}</dd></div>
+        <div><dt>Scheduled</dt><dd>{stepLabel(m.due_tick)}</dd></div>
+        <div><dt>Resolved</dt><dd>{stepLabel(m.resolved_tick)}</dd></div>
         <div><dt>Recorded size</dt><dd>{typeof m.bytes==='number'?m.bytes+' bytes':'Not recorded'}</dd></div>
       </dl>
       <h3>Recorded content</h3>

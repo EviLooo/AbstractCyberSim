@@ -33,8 +33,8 @@ async function click(name:string|RegExp){await act(async()=>{fireEvent.click(scr
 test('checkpoint resume continues the same run at its saved checkpoint; replay never invokes execution',async()=>{
  runs[0]={...runs[0],status:'stopped'};
  await mount();expect((screen.getByRole('button',{name:'Resume this run from step 3'})as HTMLButtonElement).disabled).toBe(false);
- await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'1'}}));
- await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:'4'}}));
+ await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:'1'}}));
+ await act(async()=>fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:'4'}}));
  expect(posts).toEqual([]);
  await click('Resume this run from step 3');expect(posts).toEqual([{path:`/api/runs/${TEST_RUN_ID}/resume?tick=3`,body:undefined}]);
  expect(window.location.search).toContain('run='+TEST_RUN_ID);expect(screen.getByRole('heading',{level:1}).textContent).toBe('RESUMED');
@@ -45,7 +45,7 @@ test('normal history excludes experiment environments; export and local deletion
  await mount();await click(/^Run history/);expect(screen.queryByText('EXPERIMENT ONLY')).toBeNull();
  fireEvent.click(screen.getByLabelText('More actions for NORMAL'));
  expect(screen.getByRole('link',{name:'Download full history'}).getAttribute('href')).toBe(`/api/runs/${TEST_RUN_ID}/export`);
- holdRuns=true;const oldRuns=structuredClone(runs);await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const stale=delayedRuns.at(-1)!;
+ holdRuns=true;const oldRuns=structuredClone(runs);await act(async()=>{window.dispatchEvent(new Event('focus'));});const stale=delayedRuns.at(-1)!;
  await click(/Delete run/);await click('Delete environment');expect(deletes).toEqual([`/api/runs/${TEST_RUN_ID}`]);
  await act(async()=>{stale(reply(oldRuns));});expect(screen.queryByText('NORMAL')).toBeNull();expect(window.location.search).not.toContain('run=');
  expect(screen.getByRole('status').textContent).toContain('local trash');
@@ -72,18 +72,18 @@ test('legacy manual controls retain observed targets, source session zero and ex
 
 test('a poll begun before an explicit step cannot rewind the accepted run/frame metadata',async()=>{
  await mount();holdRuns=true;const oldRuns=structuredClone(runs);
- await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const stale=delayedRuns.at(-1)!;
+ await act(async()=>{window.dispatchEvent(new Event('focus'));});const stale=delayedRuns.at(-1)!;
  await click('Step');expect(screen.getByRole('region',{name:'Investigation context'}).textContent).toContain('Viewing step 4');
  // Mock frame endpoint here is fixed at t4; the actual requested latest run tick is t5.
- expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
- await act(async()=>{stale(reply(oldRuns));});expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
+ expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe('5');
+ await act(async()=>{stale(reply(oldRuns));});expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe('5');
  expect(posts).toHaveLength(1);
 });
 
 
 test('F-SA-01 a failed poll from before deletion cannot mark the current service disconnected',async()=>{
  await mount();await click(/^Run history/);fireEvent.click(screen.getByLabelText('More actions for NORMAL'));
- holdRuns=true;await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const obsolete=delayedRuns.at(-1)!;
+ holdRuns=true;await act(async()=>{window.dispatchEvent(new Event('focus'));});const obsolete=delayedRuns.at(-1)!;
  await click(/Delete run/);await click('Delete environment');
  await act(async()=>{obsolete(new Response(JSON.stringify({detail:'SYNTHETIC old revision failure'}),{status:500}));});
  expect(screen.queryByText('NORMAL')).toBeNull();expect(screen.getByText('Connected locally')).toBeTruthy();

@@ -44,7 +44,7 @@ afterEach(async()=>{
 });
 async function mount(){await act(async()=>{render(<StrictMode><App/></StrictMode>);});await act(async()=>{await vi.advanceTimersByTimeAsync(250);});}
 const context=()=>screen.getByRole('region',{name:'Investigation context'});
-async function tick(n:number){await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay tick'}),{target:{value:String(n)}});});return pending.at(-1)!;}
+async function tick(n:number){await act(async()=>{fireEvent.change(screen.getByRole('slider',{name:'Replay step'}),{target:{value:String(n)}});});return pending.at(-1)!;}
 async function finish(p:Pending,tick=p.tick,canary='',status=200){
   const frame:Frame=structuredClone(fixture.frame);frame.tick=tick;if(canary)frame.actions[0].proposal.rationale=canary;
   await act(async()=>{p.finish(response(status===200?frame:{detail:canary},status));});
@@ -111,6 +111,7 @@ test('latest failure and mismatched tick show unavailable state; obsolete failur
 });
 
 test('restored URL private actor is not replaced while loading; metadata polling does not invalidate historical frame',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   window.history.replaceState(null,'',`/?run=${TEST_RUN_ID}&tick=2&mode=team&view=Red_1&selection=Red_1`);defer=true;await mount();const p=pending.at(-1)!;
   expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');await finish(p);
   expect(context().textContent).toContain('Selected Agent 2');expect(screen.getByRole('button',{name:/^Organization$/}).getAttribute('aria-pressed')).toBe('true');
@@ -118,6 +119,7 @@ test('restored URL private actor is not replaced while loading; metadata polling
 });
 
 test('latest polling retains the last committed frame until accepted; absent private actor fallback waits for current frame',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();fireEvent.change(screen.getByRole('combobox',{name:'Knowledge view'}),{target:{value:'Red_1'}});defer=true;runs=runs.map(r=>({...r,tick:5}));
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(context().textContent).toContain('Showing saved step 4');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_1');
   const p=pending.at(-1)!;delete fixture.frame.private_views.Red_1;await finish(p,5);expect(context().textContent).toContain('Viewing step 5');expect((screen.getByRole('combobox',{name:'Knowledge view'})as HTMLSelectElement).value).toBe('Red_0');expect(context().textContent).toContain('No entity selected');
@@ -142,16 +144,17 @@ test('Latest invalidates pending replay and displays actual loaded tick, not a f
 
 test('saved Replay advances and stops at its limit without reviving stale context or adding an end request',async()=>{
   runs=runs.map(r=>({...r,tick:1}));await mount();
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
-  expect(context().textContent).toContain('Viewing step 0');expect(screen.getByRole('button',{name:'Pause saved replay'})).toBeTruthy();
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart replay from step 0'}));});
+  expect(context().textContent).toContain('Viewing step 0');expect(screen.getByRole('button',{name:'Pause replay'})).toBeTruthy();
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});expect(context().textContent).toContain('Viewing step 1');
   const requests=frameRequests;await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
-  expect(screen.getByRole('button',{name:'Restart saved replay from step 0'})).toBeTruthy();expect(frameRequests).toBe(requests);
+  expect(screen.getByRole('button',{name:'Restart replay from step 0'})).toBeTruthy();expect(frameRequests).toBe(requests);
   expect(context().textContent).toContain('Viewing step 1');expect(window.location.search).toContain('tick=1');
 });
 
 
 test('out-of-order metadata polling cannot rewind loaded frame context after a newer refresh',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();holdRunReads=true;const oldRuns=structuredClone(runs);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const oldRead=runReads.at(-1)!;
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});const newRead=runReads.at(-1)!;
@@ -159,13 +162,14 @@ test('out-of-order metadata polling cannot rewind loaded frame context after a n
   expect(context().textContent).toContain('Viewing step 5');const requests=frameRequests;
   await act(async()=>{oldRead(response(oldRuns));});
   expect(context().textContent).toContain('Viewing step 5');expect(frameRequests).toBe(requests);
-  expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe('5');
+  expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe('5');
 });
 
 
 // F-SA-01: a newer issued poll must not starve an older response that is
 // newer than every response accepted so far.
 test('F-SA-01 overlapping slow polls settle ticks 5 through 8 while a newer request is still pending',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();holdRunReads=true;
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});let previous=runReads.at(-1)!;
   for(const value of [5,6,7,8]){
@@ -173,12 +177,13 @@ test('F-SA-01 overlapping slow polls settle ticks 5 through 8 while a newer requ
     runs=runs.map(r=>({...r,tick:value}));
     await act(async()=>{previous(response(runs));});
     expect(context().textContent).toContain(`Viewing step ${value}`);
-    expect((screen.getByRole('slider',{name:'Replay tick'})as HTMLInputElement).max).toBe(String(value));
+    expect((screen.getByRole('slider',{name:'Replay step'})as HTMLInputElement).max).toBe(String(value));
     previous=newest;
   }
 });
 
 test('F-SA-01 newest settled errors and successes cannot be overwritten by older poll outcomes',async()=>{
+  runs=runs.map(r=>({...r,status:'running'}));
   await mount();holdRunReads=true;
   async function issue(){await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});return runReads.at(-1)!;}
   const old=await issue(),newest=await issue();
@@ -260,7 +265,7 @@ test('F-SA-02 restored coordinator selection waits for run metadata before valid
 test('slow playback waits for each committed frame; failed steps keep the accepted view and can be retried',async()=>{
   await mount();
   defer=true;
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart saved replay from step 0'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Restart replay from step 0'}));});
   const zero=pending.at(-1)!;
   expect(zero.tick).toBe(0);
   const count=frameRequests;
@@ -271,7 +276,7 @@ test('slow playback waits for each committed frame; failed steps keep the accept
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   const one=pending.at(-1)!;expect(one.tick).toBe(1);
   await finish(one,1,'Saved replay frame unavailable',404);
-  expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Play replay'})).toBeTruthy();
   expect(context().textContent).toContain('Showing saved step 0');
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Retry saved step 1'}));});
   expect(pending.at(-1)).not.toBe(one);await finish(pending.at(-1)!);
@@ -285,16 +290,16 @@ test('pause and resume keep the committed step and cancel the pending timer',asy
   await tick(1);
   const replay=screen.getByRole('region',{name:'Saved replay'});
   const press=async(name:string)=>await act(async()=>{fireEvent.click(within(replay).getByRole('button',{name}));});
-  await press('Play saved replay');
+  await press('Play replay');
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   expect(context().textContent).toContain('Viewing step 2 of 4');
-  await press('Pause saved replay');
+  await press('Pause replay');
   const count=frameRequests;
   await act(async()=>{await vi.advanceTimersByTimeAsync(1500);});
   expect(frameRequests).toBe(count);
-  await press('Play saved replay');
-  await press('Pause saved replay');
-  await press('Play saved replay');
+  await press('Play replay');
+  await press('Pause replay');
+  await press('Play replay');
   expect(context().textContent).toContain('Viewing step 2 of 4');
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   expect(context().textContent).toContain('Viewing step 3 of 4');
@@ -304,13 +309,13 @@ test('pause and resume keep the committed step and cancel the pending timer',asy
 test('seeking backward during playback pauses, then Play continues from the chosen frame',async()=>{
   await mount();
   await tick(3);
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play replay'}));});
   await tick(1);
-  expect(screen.getByRole('button',{name:'Play saved replay'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Play replay'})).toBeTruthy();
   const requests=frameRequests;
   await act(async()=>{await vi.advanceTimersByTimeAsync(600);});
   expect(frameRequests).toBe(requests);
-  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play saved replay'}));});
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Play replay'}));});
   await act(async()=>{await vi.advanceTimersByTimeAsync(500);});
   expect(context().textContent).toContain('Viewing step 2 of 4');
   expect(frameRequests).toBe(requests+1);
@@ -327,13 +332,13 @@ test('a Timeline jump from delivery back to observation keeps the lens and valid
   await act(async()=>{fireEvent.click(observed);});
   const jump=pending.at(-1)!;
   expect(jump.tick).toBe(3);
-  expect(within(records).getByText('Recorded tracks in saved frame t4')).toBeTruthy();
+  expect(within(records).getByText('Recorded tracks for step 4')).toBeTruthy();
   await finish(jump,3,'Missing synthetic historical frame',404);
-  expect(within(records).getByText('Recorded tracks in saved frame t4')).toBeTruthy();
+  expect(within(records).getByText('Recorded tracks for step 4')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toContain('Missing synthetic historical frame');
   await act(async()=>{fireEvent.click(within(records).getByRole('button',{name:'View observed step 3'}));});
   await finish(pending.at(-1)!);
-  expect(within(records).getByText('Recorded tracks in saved frame t3')).toBeTruthy();
+  expect(within(records).getByText('Recorded tracks for step 3')).toBeTruthy();
   expect(context().textContent).toContain('Viewing step 3 of 4');
   expect(window.location.search).toContain('view=Red_0');
   expect(window.location.search).toContain('selection='+OWN_HOST);
@@ -364,4 +369,16 @@ test('short desktop moves the one replay strip above the persistent map and pres
   expect(within(usage).getByText('120')).toBeTruthy();
   expect(within(usage).queryByText('900')).toBeNull();
   expect(within(usage).queryByText('330')).toBeNull();
+});
+
+test('a cold saved link downloads one frame and does not poll every idle second',async()=>{
+  await mount();
+  expect(frameRequests).toBe(1);
+  const reads=()=>vi.mocked(fetch).mock.calls.filter(([url])=>String(url).startsWith('/api/runs?')).length;
+  const initial=reads();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5000);});
+  expect(reads()).toBe(initial);
+  expect(frameRequests).toBe(1);
+  await act(async()=>{window.dispatchEvent(new Event('focus'));});
+  expect(reads()).toBe(initial+1);
 });

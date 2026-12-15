@@ -111,8 +111,8 @@ test('missing objectives are explicit and evidence keeps source and target separ
   expect(objectives.textContent).not.toContain('Agent 2');
   const row=container.querySelector('[data-record-key="research-0-1"]')!;
   expect(row).toBeTruthy();
-  expect(row.textContent).toContain(`Target${OBSERVED_HOST} · 10.0.0.0/24 · 10.0.0.2`);
-  expect(row.textContent).toContain(`Source host: ${OWN_HOST} · 10.0.0.0/24 · 10.0.0.1`);
+  expect(row.textContent).toContain(`Target${OBSERVED_HOST} · 10.0.0.0/24`);
+  expect(row.textContent).toContain(`Source host: ${OWN_HOST} · 10.0.0.0/24`);
   expect(row.querySelector('pre')?.textContent).toContain('"host": "10.0.0.2"');
   expect(row.querySelector('pre')?.textContent).toContain(`"source_host": "${OWN_HOST}"`);
   expect(row.textContent).toContain('test-own-probe');
